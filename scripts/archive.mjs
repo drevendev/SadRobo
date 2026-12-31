@@ -69,7 +69,7 @@ export async function loadArchive({ requireTranslations = true } = {}) {
   return { stories, tags: taxonomy.tags.map(({ pattern, ...tag }) => tag), arcs: taxonomy.arcs,
     meta: { ...report, uniqueWorks: stories.length, englishDrafts: translations.size,
       illustrations: new Set(stories.flatMap(s => s.images.map(i => i.sha256))).size,
-      updated: '2026-10-25', author: 'Dreven и FreeSlave / Робот, которому грустно',
+      updated: report.vk.exportUpdatedAt?.slice(0, 10), author: 'Dreven и FreeSlave / Робот, которому грустно',
       authors: [{ name: 'Dreven', url: 'https://github.com/drevendev' }, { name: 'FreeSlave', url: 'https://github.com/FreeSlave' }],
       primarySource: { platform: 'vk', url: 'https://vk.ru/sadrobo' },
       mirrorSources: [{ platform: 'telegram', url: 'https://t.me/sadrobo' },

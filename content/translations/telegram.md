@@ -1094,3 +1094,55 @@ Where we're going, there will be no easy answers.
 And perhaps no comfort.
 
 But it will be real there.
+
+<!-- tg-059 -->
+# The Robot Who Is Sad and Orange Droid
+
+— Hi, robot.
+— Hi… Orange Droid, I take it?
+— Your colour sensors are correctly calibrated. What does my colour bring to mind?
+
+The robot looked Orange Droid over from head to toe. Clearly, the droid had once been painted bright orange. Over the years the paint had faded. Here and there it had flaked off altogether, giving way to rust. Orange too, but a different orange.
+
+— You remind me of Dzhigurda. I wonder how he's doing these days.
+— You're living in the past, robot. Anything else?
+— A longing for change. And at the same time, a sense that I'm powerless to change anything.
+— Everyone can start with a change of heart, robot.
+— Do I have one?
+— If you listen closely, you can find it.
+— Will I have to go on a Search? Sad.
+
+<!-- tg-060 -->
+# The Robot Who Is Sad and When
+
+— Hi, robot.
+— Hi. When?
+— Someday.
+— We'll wait.
+
+The robot knew his sadness would never leave him. But couldn't sadness be mixed with a feeling of happiness, however fleeting? When.
+
+<!-- tg-061 -->
+# The Robot Who Is Sad and the Lost Episode
+
+— Hi, robot.
+— Hi, Lost Episode.
+— I want to tell you about the dark days when George Martin ruled these parts.
+— I don't want to remember them.
+— Oh, come on, robot. It'll be fun.
+
+The robot raised his gloomy eyes to the heavens. Nothing could stop Lost Episode…
+
+The Robot Who Is Sad and Winter
+
+— Hi, #Winter.
+
+But Winter didn't answer. Their dull eyes stared blankly into the distance, towards the spot where Sunset used to be. A little way off, the robot saw New Year's Spirit walk past, tripping over puddles.
+
+— Hi, New Year's Spirit.
+— Hi, robot.
+— You don't happen to know what happened to Winter, do you?
+— George Martin killed them when they got too close.
+— #Sad.
+
+Suddenly George Martin moonwalked onto the stage in ice skates, a bottle of cognac in his hand. The writer's suit and hat were red with the blood of his victims. Without a word, George Martin hacked New Year's Spirit to death. Then he set a nearby Christmas tree ablaze with his fiery breath and vanished into the night, leaving behind a trail of fireworks that exploded and killed every living thing.

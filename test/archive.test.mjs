@@ -13,9 +13,11 @@ test('every exported VK post has one work with original text, exact time and sou
   const vk = JSON.parse(await readFile(path.join(root,'content/vk.json'),'utf8'));
   const mapping = JSON.parse(await readFile(path.join(root,'content/vk-mapping.json'),'utf8'));
   const primary = archive.stories.filter(s => s.dateSource === 'vk');
-  assert.equal(vk.posts.length,322);
-  assert.equal(primary.length,322);
-  assert.equal(new Set(primary.map(s => s.vkPostId)).size,322);
+  assert.equal(vk.posts.length,325);
+  assert.equal(vk.posts.length,archive.meta.vk.posts);
+  assert.equal(vk.posts.length,archive.meta.vk.reportedPosts);
+  assert.equal(primary.length,vk.posts.length);
+  assert.equal(new Set(primary.map(s => s.vkPostId)).size,primary.length);
   for (const [index,post] of vk.posts.entries()) {
     const story = primary[index];
     assert.equal(story.id,mapping[post.id]);
@@ -37,14 +39,39 @@ test('every exported VK post has one work with original text, exact time and sou
   assert.ok(mirrors.every(s => s.contentNote.ru && !s.sources.some(x => x.role === 'primary')));
   const missing = JSON.parse(await readFile(path.join(root,'content/vk-missing-photos.json'),'utf8'));
   assert.equal(missing.length,archive.meta.vk.missingPhotos);
-  assert.equal(Object.keys(vk.photos).length,317);
+  assert.equal(Object.keys(vk.photos).length,320);
+  assert.equal(Object.keys(vk.photos).length,archive.meta.vk.photos);
   assert.equal(Object.values(vk.photos).filter(p=>p.path).length,archive.meta.vk.downloadedPhotos);
   assert.ok(missing.every(p=>p.works.length && p.error));
 });
 
+test('December 2026 additions keep VK dates, full dialogue, verified mirror and one local illustration', async () => {
+  const telegram = JSON.parse(await readFile(path.join(root,'content/telegram.json'),'utf8'));
+  const additions = [
+    [830,59,'2026-12-15','Оранжевый дроид'],
+    [832,60,'2026-12-26','Когда'],
+    [834,61,'2026-12-30','Потерянный эпизод']
+  ];
+  for (const [vkId,tgId,date,title] of additions) {
+    const story = archive.stories.find(s => s.vkPostId === '-62019209_' + vkId);
+    const mirror = telegram.posts.find(p => p.id === tgId);
+    assert.equal(story.id,'tg-' + String(tgId).padStart(3,'0'));
+    assert.equal(story.date,date);
+    assert.equal(story.title.ru,'Робот, которому грустно, и ' + title);
+    assert.equal(story.title.ru + '\n\n' + story.text.ru,mirror.text);
+    assert.equal(story.sources[0].url,'https://vk.com/wall-62019209_' + vkId);
+    assert.ok(story.sources.some(s => s.role === 'mirror' && s.url === mirror.url));
+    assert.ok(story.arcs.includes('new-dialogues'));
+    assert.equal(story.images.length,1);
+    assert.equal(story.images[0].platform,'vk');
+    assert.ok(story.images[0].height > 0 && story.images[0].width > 0);
+    assert.equal(story.imageVariants.length,1);
+  }
+});
+
 test('every canonical work has a stable unique ID, English edition and provenance', () => {
-  assert.equal(archive.stories.length, 325);
-  assert.equal(new Set(archive.stories.map(s=>s.id)).size, 325);
+  assert.equal(archive.stories.length, 328);
+  assert.equal(new Set(archive.stories.map(s=>s.id)).size, archive.stories.length);
   for (const story of archive.stories) {
     assert.match(story.id, /^(proza-\d{4}-\d{2}-\d{2}-\d+|tg-\d{3}|tumblr-\d+|vk-\d+-\d+)$/);
     assert.ok(story.title.en, story.id);
@@ -97,6 +124,16 @@ test('bilingual search handles case, ё/е and multiple terms across the full te
   assert.ok(filterStories(archive.stories,{query:'dumplings'}).some(s=>s.id==='tg-015'));
   assert.ok(filterStories(archive.stories,{query:'Theseus parts'}).some(s=>s.id==='tg-018'));
   assert.equal(filterStories(archive.stories,{query:'nonexistentunicorn 123xyz'}).length,0);
+});
+
+test('alphabetical ordering follows the short titles in the selected edition', () => {
+  const books = [
+    { title: {ru:'Робот, которому грустно, и Апрель', en:'The Robot Who Is Sad and Winter'} },
+    { title: {ru:'Май', en:'May'} },
+    { title: {ru:'Робот, которому грустно и Зима', en:'The Robot Who Is Sad and April'} }
+  ];
+  assert.deepEqual(filterStories(books,{sort:'title'}), [books[0],books[2],books[1]]);
+  assert.deepEqual(filterStories(books,{sort:'title',lang:'en'}), [books[2],books[1],books[0]]);
 });
 
 test('filters combine, bookmarks constrain results, and sort does not mutate the archive', () => {

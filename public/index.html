@@ -1,25 +1,25 @@
 <!doctype html>
-<html lang="ru" data-theme="dark">
+<html lang="ru" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="author" content="Dreven, FreeSlave">
-  <meta name="theme-color" content="#1b252c">
+  <meta name="theme-color" content="#faf8f2">
   <meta name="description" content="Робот, которому грустно. Иллюстрированный архив диалогов: читать по порядку, искать по словам и открывать новые истории на русском и английском.">
   <meta property="og:title" content="Робот, которому грустно">
   <meta property="og:description" content="Скитаюсь по миру в поисках ответа на вопрос, который даже не знаю. Грустно…">
   <title>Робот, которому грустно — архив диалогов</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <link rel="preload" href="./fonts/RussoOne-Regular.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="./fonts/Lora-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./styles.css">
   <script>
-    try { document.documentElement.dataset.theme=localStorage.getItem('sadrobo-theme') || 'dark'; } catch {}
+    try { if (localStorage.getItem('sadrobo-theme') === 'dark') document.documentElement.dataset.theme='dark'; } catch {}
   </script>
   <script type="module" src="./app.mjs"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Перейти к содержимому / Skip to content</a>
-  <div id="app"><main class="loading"><span class="loading-robot" aria-hidden="true">▰</span><p>Собираю мысли. / Gathering thoughts.</p></main></div>
+  <div id="app"><main class="loading"><p>Собираю мысли.</p><p lang="en">Gathering thoughts.</p></main></div>
   <noscript><p class="noscript">Для поиска и читалки нужен JavaScript. Все тексты доступны в <a href="https://github.com/drevendev/SadRobo/tree/master/content">архиве GitHub</a>. Первоисточник: <a href="https://vk.ru/sadrobo">ВКонтакте</a>. Зеркало: <a href="https://t.me/sadrobo">Telegram</a>.</p></noscript>
 </body>
 </html>

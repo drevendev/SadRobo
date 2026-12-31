@@ -1,42 +1,101 @@
-import { filterStories, excerpt } from './search.mjs';
+import { filterStories, excerpt, displayTitle } from './search.mjs';
 import { selectIllustration } from './featured.mjs';
 
 const $ = (selector) => document.querySelector(selector);
 const escape = (value) => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const readStore = (key, fallback) => { try { return JSON.parse(localStorage.getItem('sadrobo-' + key)) ?? fallback; } catch { return fallback; } };
 const writeStore = (key, value) => { try { localStorage.setItem('sadrobo-' + key, JSON.stringify(value)); } catch {} };
-const saved = new Set(readStore('saved', []));
+const storedBookmarks = readStore('saved', []);
+const saved = new Set(Array.isArray(storedBookmarks) ? storedBookmarks : []);
 let lastRead = readStore('progress', null);
 let fontSize = Math.min(26, Math.max(16, Number(readStore('font', 20)) || 20));
 let archive, route, featured, lang = 'ru', visibleLimit = 24, lastScroll = 0;
+
 const phrases = {
-  ru: {home:'Главная',catalog:'Все диалоги',arcs:'Арки и подборки',saved:'Закладки',about:'Об архиве',title:'Робот, которому грустно',subtitle:'Архив диалогов',search:'Найти слова, мысли, собеседника…',find:'Найти',start:'Читать с начала',continue:'Продолжить чтение',random:'Случайный диалог',all:'Все',oldest:'Сначала старые',newest:'Сначала новые',az:'По названию',tags:'Темы',year:'Все годы',kinds:'Все записи',dialogue:'Диалоги',canon:'Канон',extra:'Дополнения',illustrated:'С иллюстрациями',reset:'Сбросить фильтры',more:'Показать ещё',nothing:'Здесь пока тихо.',noResults:'По этим условиям ничего не нашлось. Попробуйте другие слова или сбросьте фильтры.',noSaved:'Сохраняйте диалоги значком закладки. Они останутся в этом браузере.',read:'Читать',back:'К каталогу',previous:'Предыдущий',next:'Следующий',bookmark:'В закладки',bookmarked:'В закладках',source:'Публикации',draft:'Черновик перевода · AI',note:'Примечание к переводу',adaptation:'Адаптация',copy:'Скопировать ссылку',copied:'Ссылка скопирована',light:'Светлая тема',dark:'Тёмная тема',menu:'Открыть меню',close:'Закрыть',count:'записей',curated:'Редакторская подборка',date:'Дата публикации в VK · МСК (для дополнений — дата зеркала)',onlyEnglish:'Русский текст пока не восстановлен. Ниже — сохранившаяся английская версия.',onlyRussian:'Английский перевод ещё готовится. Ниже — русский оригинал.',emptyText:'Этот диалог сохранился в виде иллюстрации.',saveHint:'Хранится только в вашем браузере.',foot:'А роботу всё ещё грустно.',rights:'Тексты и авторские иллюстрации',latest:'Последние встречи',browse:'Весь каталог',number:'Диалог',edition:'Литературный архив · 2013—2026',updated:'Архив обновлён 25 октября 2026',intro:'Скитаюсь по миру в поисках ответа на вопрос, который даже не знаю.',short:'Короткие разговоры о мире, людях и том, что остаётся внутри.',paths:'Куда пойти?',pathsText:'Можно идти следом за роботом. Можно свернуть на знакомую тему.',recovery:'О полноте архива',recoveryText:'Все 322 поста выгрузки VK включены в архив. Часть фотографий ещё не скачана; подробный список — в разделе об архиве.',image:'Иллюстрация к диалогу',imageFull:'Открыть иллюстрацию целиком',results:'Найдено',readTime:'мин чтения',homeLink:'На главную',reader:'Читалка',display:'Размер текста',total:'в архиве',english:'English',illustrations:'иллюстраций'},
-  en: {home:'Home',catalog:'All dialogues',arcs:'Arcs & collections',saved:'Bookmarks',about:'About the archive',title:'The Robot Who Is Sad',subtitle:'An archive of dialogues',search:'Find words, thoughts, someone to talk to…',find:'Search',start:'Read from the beginning',continue:'Continue reading',random:'A random dialogue',all:'All',oldest:'Oldest first',newest:'Newest first',az:'By title',tags:'Themes',year:'All years',kinds:'All works',dialogue:'Dialogues',canon:'Canon',extra:'Extras',illustrated:'Illustrated',reset:'Clear filters',more:'Show more',nothing:'It is quiet here.',noResults:'Nothing matched these filters. Try different words or clear the filters.',noSaved:'Save a dialogue with its bookmark button. Your collection stays in this browser.',read:'Read',back:'Back to the catalogue',previous:'Previous',next:'Next',bookmark:'Bookmark',bookmarked:'Bookmarked',source:'Publications',draft:'Translation draft · AI',note:'Translator note',adaptation:'Adaptation',copy:'Copy link',copied:'Link copied',light:'Light theme',dark:'Dark theme',menu:'Open menu',close:'Close',count:'works',curated:'Editorial collection',date:'VK publication date · Moscow time (mirror date for supplements)',onlyEnglish:'The Russian original has not yet been recovered. The surviving English version follows.',onlyRussian:'The English translation is still being prepared. The Russian original follows.',emptyText:'The surviving edition of this dialogue is an illustration.',saveHint:'Stored only in your browser.',foot:'And the robot is still sad.',rights:'Texts and original illustrations',latest:'Recent encounters',browse:'Full catalogue',number:'Dialogue',edition:'A literary archive · 2013—2026',updated:'Archive updated 25 October 2026',intro:'I wander the world in search of an answer to a question I do not even know.',short:'Short conversations about the world, people, and what stays inside.',paths:'Where next?',pathsText:'Follow the robot. Or turn towards a familiar thought.',recovery:'About archive coverage',recoveryText:'All 322 posts in the VK export are included. Some photos are still missing; see the coverage report.',image:'Illustration for',imageFull:'Open the full illustration',results:'Found',readTime:'min read',homeLink:'Go home',reader:'Reader',display:'Text size',total:'in the archive',english:'English',illustrations:'illustrations'}
+  ru: {
+    home:'Главная', catalog:'Все диалоги', arcs:'Подборки', saved:'Закладки', about:'Об архиве',
+    title:'Робот, которому грустно', intro:'Скитаюсь по миру в поисках ответа на вопрос, который даже не знаю.',
+    short:'Короткие разговоры о мире, людях и том, что остаётся внутри.',
+    start:'Читать с начала', continue:'Продолжить чтение', random:'Случайный диалог',
+    latest:'Новые диалоги', latestAll:'Все диалоги', paths:'Все подборки', chance:'Случайная встреча',
+    read:'Читать', shuffle:'Другой рисунок', search:'Поиск', placeholder:'Поиск по названию и тексту на двух языках',
+    sort:'Сортировка', all:'Все темы', oldest:'Сначала старые', newest:'Сначала новые', az:'По названию',
+    year:'Все годы', kinds:'Все записи', collections:'Все подборки', dialogue:'Диалоги', canon:'Канон', extra:'Дополнения',
+    illustrated:'С иллюстрациями', reset:'Сбросить фильтры', more:'Показать ещё', results:'Найдено',
+    nothing:'Ничего не нашлось', noResults:'Попробуйте другие слова или сбросьте фильтры.',
+    empty:'Закладок пока нет', noSaved:'Нажмите на значок закладки у диалога, чтобы вернуться к нему позже.',
+    saveHint:'Закладки хранятся в этом браузере.', bookmark:'В закладки', bookmarked:'В закладках',
+    back:'К каталогу', toSaved:'К закладкам', toCollection:'К подборке', previous:'Предыдущий', next:'Следующий',
+    first:'В начало', last:'В конец', source:'Публикации', draft:'Черновик перевода ИИ',
+    note:'Примечание к переводу', adaptation:'Адаптация', copy:'Скопировать ссылку', copied:'Ссылка скопирована',
+    light:'Светлая тема', dark:'Тёмная тема', menu:'Открыть меню', close:'Закрыть',
+    date:'Дата публикации по московскому времени', mirrorDate:'Дата публикации в зеркале',
+    onlyEnglish:'Русский текст пока не восстановлен. Ниже — сохранившаяся английская версия.',
+    onlyRussian:'Английский перевод ещё готовится. Ниже — русский оригинал.',
+    foot:'А роботу всё ещё грустно.', number:'Диалог', image:'Иллюстрация к диалогу', imageFull:'Увеличить рисунок',
+    original:'Открыть оригинал', readTime:'мин чтения', homeLink:'На главную', display:'Размер текста',
+    smaller:'Уменьшить текст', larger:'Увеличить текст', updated:'Архив обновлён', retry:'Попробовать снова',
+    loadError:'Не удалось открыть архив', nav:'Основная навигация', before:'Переходы перед текстом', after:'Переходы после текста'
+  },
+  en: {
+    home:'Home', catalog:'All dialogues', arcs:'Collections', saved:'Bookmarks', about:'About',
+    title:'The Robot Who Is Sad', intro:'I wander the world in search of an answer to a question I do not even know.',
+    short:'Short conversations about the world, people, and what stays inside.',
+    start:'Start reading', continue:'Continue reading', random:'Random dialogue',
+    latest:'New dialogues', latestAll:'All dialogues', paths:'All collections', chance:'A chance encounter',
+    read:'Read', shuffle:'Another drawing', search:'Search', placeholder:'Search titles and text in both languages',
+    sort:'Sort by', all:'All themes', oldest:'Oldest first', newest:'Newest first', az:'By title',
+    year:'All years', kinds:'All works', collections:'All collections', dialogue:'Dialogues', canon:'Canon', extra:'Extras',
+    illustrated:'Illustrated', reset:'Clear filters', more:'Show more', results:'Found',
+    nothing:'No matches', noResults:'Try different words or clear the filters.',
+    empty:'No bookmarks yet', noSaved:'Select the bookmark beside a dialogue to read it later.',
+    saveHint:'Bookmarks stay in this browser.', bookmark:'Bookmark', bookmarked:'Bookmarked',
+    back:'Back to catalogue', toSaved:'Back to bookmarks', toCollection:'Back to collection', previous:'Previous', next:'Next',
+    first:'First', last:'Last', source:'Publications', draft:'AI translation draft',
+    note:'Translator’s note', adaptation:'Adaptation', copy:'Copy link', copied:'Link copied',
+    light:'Light theme', dark:'Dark theme', menu:'Open menu', close:'Close',
+    date:'Published in VK, Moscow time', mirrorDate:'Published on the mirror',
+    onlyEnglish:'The Russian original has not yet been recovered. The surviving English version follows.',
+    onlyRussian:'The English translation is still being prepared. The Russian original follows.',
+    foot:'And the robot is still sad.', number:'Dialogue', image:'Illustration for', imageFull:'Enlarge illustration',
+    original:'Open original', readTime:'min read', homeLink:'Go home', display:'Text size',
+    smaller:'Decrease text size', larger:'Increase text size', updated:'Archive updated', retry:'Try again',
+    loadError:'Could not open the archive', nav:'Main navigation', before:'Navigation before the text', after:'Navigation after the text'
+  }
 };
-const activeTheme = () => document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-const t = (key) => phrases[lang][key] ?? key;
-const label = (item) => item[lang] ?? item.en ?? item.ru ?? '';
-const authorLinks = () => archive.meta.authors.map(author => `<a href="${escape(author.url)}" target="_blank" rel="noopener noreferrer">${escape(author.name)}</a>`).join(lang === 'ru' ? ' и ' : ' and ');
-const titleOf = (story) => label(story.title);
-const shortTitle = (story) => titleOf(story).replace(/^Робот, которому грустно,? и /, '').replace(/^The Robot Who Is Sad and /, '');
-function materialCredit(credit) {
-  const names = credit.authors.map(person => person.url ? `<a href="${escape(person.url)}" target="_blank" rel="noopener noreferrer">${escape(person.name)}</a>` : escape(person.name)).join(', ') || (lang==='ru'?'уточняется':'being researched');
-  const pending = !credit.authors.length || credit.status==='verified' ? '' : (lang==='ru'?' (уточняется)':' (unverified)');
-  const license = credit.license?.status==='verified' ? ` · <a href="${escape(credit.license.url)}" target="_blank" rel="noopener noreferrer">${escape(credit.license.id)}</a>` : '';
-  return names + pending + license;
-}
-function workCredits(story) {
-  return `<div class="work-credits"><p><strong>${lang==='ru'?'Авторство текста':'Text credits'}:</strong> ${materialCredit(story.credits.text)}</p>${story.images.length?`<p><strong>${lang==='ru'?'Авторство рисунка':'Illustration credits'}:</strong> ${materialCredit(story.images[0].credits)}</p>`:''}${lang==='en'&&story.credits.translations.en?`<p><strong>Translation:</strong> ${materialCredit(story.credits.translations.en)}</p>`:''}</div>`;
-}
-function readingTitle(story) {
-  const title = titleOf(story);
-  const parts = title.match(/^(Робот, которому грустно,? и|The Robot Who Is Sad and)\s+([\s\S]+)$/);
-  return parts ? `<span class="reading-title-prefix">${escape(parts[1])}</span><span class="reading-title-name">${escape(parts[2])}</span>` : escape(title);
-}
-const dateOf = (date) => new Intl.DateTimeFormat(lang === 'ru' ? 'ru-RU' : 'en-GB', {day:'numeric', month:'short', year:'numeric', timeZone:'UTC'}).format(new Date(date));
-const icons = {bookmark:'<path d="M6 3h12v18l-6-4-6 4z"/>',arrow:'<path d="M5 12h14m-6-6 6 6-6 6"/>',search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',grid:'<rect x="3" y="3" width="6" height="6"/><rect x="15" y="3" width="6" height="6"/><rect x="3" y="15" width="6" height="6"/><rect x="15" y="15" width="6" height="6"/>',paths:'<path d="M12 21V10m0 3L5 6m7 7 7-7M2 6h3V3m14 0v3h3"/>',home:'<path d="m3 10 9-7 9 7v11H3zM9 21v-8h6v8"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/>',moon:'<path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11z"/>',shuffle:'<path d="m3 5 3 0 12 14h3m-5-4 5 4-5 3M3 19h3l4-5m4-4 4-5h3m-5-3 5 3-5 4"/>',menu:'<path d="M4 6h16M4 12h16M4 18h16"/>'};
-const icon = (name) => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name] || ''}</svg>`;
-const robotMark = `<svg class="robot-mark" width="44" height="52" viewBox="0 0 44 52" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M21 12V5l4-3M7 20l5-8h21l5 8v22H7zM15 24v4m15-4v4M16 37q6-7 12 0M13 44v5m18-5v5"/></svg>`;
+const activeTheme = () => document.documentElement.dataset.theme;
+const t = key => phrases[lang][key];
+const label = item => item[lang] ?? item.en ?? item.ru ?? '';
+const titleOf = story => label(story.title);
+const shortTitle = story => displayTitle(story, lang);
+const number = story => String(story.order).padStart(3, '0');
+const dateOf = date => new Intl.DateTimeFormat(lang === 'ru' ? 'ru-RU' : 'en-GB',
+  {day:'numeric', month:'long', year:'numeric', timeZone:'UTC'}).format(new Date(date)).replace(/ г\.$/,'');
+const time = story => `<time datetime="${story.date}" title="${t(story.dateSource==='vk'?'date':'mirrorDate')}">${dateOf(story.date)}</time>`;
+const authorLinks = () => archive.meta.authors.map(author =>
+  `<a href="${escape(author.url)}">${escape(author.name)}</a>`).join(lang === 'ru' ? ' и ' : ' and ');
+const getStory = id => archive.stories.find(s => s.id === id);
+const icons = {
+  bookmark:'<path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z"/>',
+  arrow:'<path d="M4 12h16m-6-6 6 6-6 6"/>', back:'<path d="M20 12H4m6-6-6 6 6 6"/>',
+  search:'<circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>',
+  book:'<path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14"/>',
+  moon:'<path d="M20.5 14.5A9 9 0 0 1 9.5 3.4a9 9 0 1 0 11 11.1z"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+  shuffle:'<path d="M3 6h2c6 0 7 12 13 12h3m-3-3 3 3-3 3M3 18h2c2 0 3-1 5-4m4-5c2-3 3-3 5-3h2m-3-3 3 3-3 3"/>',
+  menu:'<path d="M3 6h18M3 12h18M3 18h18"/>', close:'<path d="M5 5l14 14m0-14L5 19"/>',
+  first:'<path d="M6 5v14m11-14-7 7 7 7"/>', last:'<path d="M18 5v14M7 5l7 7-7 7"/>',
+  link:'<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2m3 4a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"/>',
+  zoom:'<circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5m-10.5-13v5m-2.5-2.5h5"/>'
+};
+const icon = name => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
+const robotMark = `<svg class="robot-mark" width="46" height="46" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <g transform="rotate(-7 24 24)"><path d="M24 13V3M24 9l-7-4M24 11l7-2"/>
+  <g fill="var(--accent)" stroke="none"><circle cx="17" cy="5" r="2.2"/><circle cx="24" cy="2.5" r="2.2"/><circle cx="31" cy="9" r="2.2"/></g>
+  <path d="M6 30C5 19 11 13 22 13c14-1 20 4 20 17 0 8-7 10-18 10S6 38 6 30ZM6 25c-5-1-5 9 .5 9M42 25c5-1 5 9-.5 9M17 40v4h14v-4"/>
+  <path stroke-width="3.6" d="m14 27 5-3m10 0 5 3"/><path d="M19 34q5-4 10 0"/></g></svg>`;
+const action = (name, graphic, text) => `<button class="icon-button" data-action="${name}" title="${text}" aria-label="${text}">${icon(graphic)}</button>`;
+const themeSwitch = () => activeTheme()==='dark' ? action('theme','sun',t('light')) : action('theme','moon',t('dark'));
 
 function href(view = 'home', params = {}) {
   const query = new URLSearchParams({lang, ...params});
@@ -46,199 +105,585 @@ function href(view = 'home', params = {}) {
 function parseRoute() {
   const [pathname, query = ''] = location.hash.slice(1).split('?');
   const parts = (pathname || '/').split('/').filter(Boolean);
-  route = { view: parts[0] || 'home', id: parts[1], params: new URLSearchParams(query) };
-  lang = route.params.get('lang') === 'en' ? 'en' : route.params.get('lang') === 'ru' ? 'ru' : readStore('language','ru');
-  if (!['ru','en'].includes(lang)) lang = 'ru';
+  route = {view:parts[0] || 'home', id:parts[1], params:new URLSearchParams(query)};
+  lang = (route.params.get('lang') || readStore('language','ru')) === 'en' ? 'en' : 'ru';
   writeStore('language', lang);
+  document.documentElement.lang = lang;
 }
-function linkToStory(story, arc = '') { return href('read/' + story.id, {arc}); }
-function options(values, selected) { return values.map(([id, text]) => `<option value="${escape(id)}" ${selected === id ? 'selected' : ''}>${escape(text)}</option>`).join(''); }
-function bookmarkButton(story, compact = false) { return `<button class="bookmark ${saved.has(story.id) ? 'is-saved' : ''} ${compact ? 'compact' : ''}" data-action="bookmark" data-id="${story.id}" aria-pressed="${saved.has(story.id)}" aria-label="${t(saved.has(story.id) ? 'bookmarked' : 'bookmark')}: ${escape(shortTitle(story))}">${icon('bookmark')}${compact ? '' : `<span>${t(saved.has(story.id) ? 'bookmarked' : 'bookmark')}</span>`}</button>`; }
-function tagLinks(story) { return story.tags.slice(0,3).map(id => {const tag=archive.tags.find(x=>x.id===id); return `<a class="tag" href="${href('catalog',{tag:id})}">${escape(label(tag))}</a>`;}).join(''); }
-function card(story, arc = '') {
-  const image = story.images[0];
-  return `<article class="story-card"><div class="card-number">${String(story.order).padStart(3,'0')}</div><div class="card-copy"><div class="eyebrow card-date"><time datetime="${story.date}">${escape(dateOf(story.date))}</time>${story.kind !== 'dialogue' ? `<span> · ${t(story.kind)}</span>` : ''}</div><h3><a href="${linkToStory(story,arc)}">${escape(shortTitle(story))}</a></h3><p>${escape(excerpt(story,lang,route.params.get('q') || ''))}</p><div class="card-bottom"><div class="tags">${tagLinks(story)}</div>${bookmarkButton(story,true)}</div></div>${image ? `<a class="card-art" href="${linkToStory(story,arc)}" tabindex="-1" aria-hidden="true"><img src="./${escape(image.path)}" alt="" loading="lazy" width="140" height="140"></a>` : ''}</article>`;
+const linkToStory = (story, arc = '') => href('read/' + story.id, {arc});
+function bookmarkButton(story) {
+  const on = saved.has(story.id);
+  const title = t(on ? 'bookmarked' : 'bookmark');
+  return `<button class="icon-button bookmark" data-action="bookmark" data-id="${story.id}" aria-pressed="${on}" title="${title}" aria-label="${title} — ${escape(shortTitle(story))}">${icon('bookmark')}</button>`;
 }
-
+function tagLinks(story) {
+  return story.tags.map(id => `<a class="tag" href="${href('catalog',{tag:id})}">${escape(label(archive.tags.find(x=>x.id===id)))}</a>`).join('');
+}
 function shell(content) {
-  const nav = [['home','home'],['catalog','grid'],['arcs','paths'],['saved','bookmark'],['about','info']];
-  return `<div class="app-shell">
-    <header class="site-header">
-      <div class="instrument-strip"><span>SR—01 <span class="strip-separator">/</span> ${t('subtitle')}</span><span class="instrument-state"><i aria-hidden="true"></i>${lang==='ru'?'Мне всё ещё грустно.':"I'm still sad."}</span></div>
-      <div class="masthead-bar"><a class="brand" href="${href()}" aria-label="${t('homeLink')}">${robotMark}<span>SadRobo<span class="brand-caption">${lang==='ru'?'Робот, которому грустно':'The Robot Who Is Sad'}</span></span></a><div class="header-vent" aria-hidden="true"></div><div class="topbar-actions"><div class="language-control" role="group" aria-label="Language / Язык"><button data-action="language" data-lang="ru" aria-pressed="${lang==='ru'}" lang="ru">РУ</button><span>/</span><button data-action="language" data-lang="en" aria-pressed="${lang==='en'}" lang="en">EN</button></div><button class="icon-button theme-button" data-action="theme" aria-label="${t(activeTheme()==='dark'?'light':'dark')}">${icon('moon')}</button><button class="icon-button mobile-menu" data-action="menu" aria-label="${t('menu')}" aria-controls="sidebar" aria-expanded="false">${icon('menu')}</button></div></div>
-      <nav class="site-nav" id="sidebar" aria-label="${lang === 'ru' ? 'Основная навигация' : 'Main navigation'}">${nav.map(([view,ico])=>`<a class="nav-link ${route.view === view ? 'active' : ''}" href="${href(view)}" ${route.view===view?'aria-current="page"':''}>${icon(ico)}<span>${t(view)}</span>${view==='saved'?`<span class="nav-count" id="saved-count">${saved.size||''}</span>`:''}</a>`).join('')}<span class="nav-edition">2013 — 2026</span></nav>
-    </header>
-    <div class="page"><main id="main" tabindex="-1">${content}</main></div>
-    <footer class="footer"><div class="footer-signature">${robotMark}<span>${t('foot')}<small>${lang==='ru'?'Проект: ' :'Project: '}${authorLinks()} · <a href="${href('about')}">${lang==='ru'?'Авторство и лицензии':'Credits & licences'}</a></small></span></div><div class="footer-links"><a href="https://t.me/sadrobo" target="_blank" rel="noopener noreferrer">Telegram ↗</a><a href="https://vk.ru/sadrobo" target="_blank" rel="noopener noreferrer">ВКонтакте ↗</a><a href="https://github.com/drevendev/SadRobo" target="_blank" rel="noopener noreferrer">GitHub ↗</a></div></footer>
-  </div><div class="toast" role="status" id="toast"></div>`;
+  const nav = ['home','catalog','arcs','saved','about'];
+  return `<header class="site-header"><div class="wrap masthead">
+    <a class="brand" href="${href()}" aria-label="SadRobo — ${t('homeLink')}">${robotMark}SadRobo</a>
+    <div class="tools">
+      <a class="icon-button" data-search href="${href('catalog')}" aria-label="${t('search')}" title="${t('search')}">${icon('search')}</a>
+      ${themeSwitch()}
+      <div class="language-control" role="group" aria-label="Language / Язык">${['ru','en'].map(code=>`<button data-action="language" data-lang="${code}" aria-pressed="${lang===code}" lang="${code}">${code.toUpperCase()}</button>`).join('')}</div>
+      <button class="icon-button mobile-menu" data-action="menu" aria-label="${t('menu')}" aria-controls="navigation" aria-expanded="false">${icon('menu')}</button>
+    </div>
+    <nav id="navigation" aria-label="${t('nav')}">${nav.map(view=>`<a href="${href(view)}" ${route.view===view?'aria-current="page"':''}>${view==='saved'?icon('bookmark'):''}${t(view)}${view==='saved'?`<span id="saved-count">${saved.size||''}</span>`:''}</a>`).join('')}</nav>
+  </div></header>
+  <main class="wrap" id="main" tabindex="-1">${content}</main>
+  <footer class="wrap footer"><div>${robotMark}<div>${t('foot')}<small>${authorLinks()}</small></div></div>
+    <div><a href="${href('about')}">${lang==='ru'?'Авторство и лицензии':'Credits & licences'}</a>
+    <a href="https://vk.ru/sadrobo">ВКонтакте</a><a href="https://t.me/sadrobo">Telegram</a><a href="https://github.com/drevendev/SadRobo">GitHub</a></div>
+  </footer><div class="toast" role="status" id="toast"></div>`;
 }
 
+function sectionHeading(title, url, link) {
+  return `<div class="section-heading"><h2>${title}</h2><a class="text-link" href="${url}">${link}${icon('arrow')}</a></div>`;
+}
+function card(story, {arc, recent = false} = {}) {
+  const image = story.images[0];
+  const query = route.params.get('q') || '';
+  const text = excerpt(story, lang, query);
+  const title = recent ? 'h3' : 'h2';
+  return `<article class="story-card ${recent?'new-story':'result'}" id="item-${story.id}">
+    ${image?`<img class="card-art${image.width>image.height?' landscape':''}" src="./${escape(image.path)}" alt="" loading="lazy" width="${image.width}" height="${image.height}">`:''}
+    <div class="card-copy">
+      <div class="metadata"><span>№ ${number(story)}</span>${time(story)}${story.kind!=='dialogue'?`<span>${t(story.kind)}</span>`:''}</div>
+      <${title}><a href="${linkToStory(story,arc)}">${escape(shortTitle(story))}</a></${title}>
+      ${recent ? '' : `${text?`<p>${escape(text)}</p>`:''}<div class="tags">${tagLinks(story)}</div>`}
+    </div>${bookmarkButton(story)}
+  </article>`;
+}
+function paths(arcs) {
+  return `<div class="paths">${arcs.map((arc,i)=>{
+    const count = archive.stories.filter(s=>s.arcs.includes(arc.id)).length;
+    return `<a href="${href('catalog',{arc:arc.id})}"><span class="path-number">${String(i+1).padStart(2,'0')}</span>
+      <span><strong>${escape(label(arc))}</strong><span>${escape(label(arc.description))}</span></span>
+      <span class="path-count" aria-label="${lang==='ru'?'Записей':'Works'} ${count}">${count} ${icon('arrow')}</span></a>`;
+  }).join('')}</div>`;
+}
+function encounter() {
+  const {story, image} = featured;
+  const url = linkToStory(story);
+  return `<a href="${url}" class="featured-image-link" data-feature-id="${story.id}" aria-label="${t('read')} — ${escape(titleOf(story))}">
+    <img src="./${escape(image.path)}" width="${image.width}" height="${image.height}" alt="" loading="lazy"></a>
+    <div class="encounter-copy"><div class="eyebrow">${t('chance')}</div>
+    <h2><a href="${url}">${escape(shortTitle(story))}</a></h2>
+    <p>${escape(excerpt(story,lang))}</p>
+    <div class="actions"><a class="text-link" href="${url}">${t('read')}${icon('arrow')}</a>
+      <button class="text-link" data-action="shuffle-picture">${icon('shuffle')}${t('shuffle')}</button></div></div>`;
+}
 function home() {
-  const first = archive.stories.find(x=>x.kind==='dialogue');
-  const recent = archive.stories.filter(x=>x.kind==='dialogue').slice(-3).reverse();
-  const resume = archive.stories.find(x=>x.id===lastRead?.id);
-  const item = featured;
-  const story = item?.story;
-  return `<section class="archive-cover">
-    <div class="cover-title"><span class="eyebrow">${lang==='ru'?'Сохранившиеся разговоры / 2013—2026':'Surviving conversations / 2013—2026'}</span><h1>${lang==='ru'?'Робот, которому<br><em>грустно.</em>':'The Robot<br>Who Is <em>Sad.</em>'}</h1><p>${t('intro')}</p></div>
-    <div class="cover-drawing" aria-hidden="true"><img src="./robot-blueprint.svg" width="220" height="290" alt=""><span>${lang==='ru'?'Такова моя природа.':"It's my nature."}</span></div>
+  const dialogues = archive.stories.filter(x=>x.kind==='dialogue');
+  const recent = dialogues.slice(-3).reverse();
+  const first = dialogues[0];
+  const resume = getStory(lastRead?.id);
+  return `<section class="cover">
+    <div class="cover-copy">
+      <h1>${lang==='ru'?'Робот, которому<br><em>грустно</em>':'The Robot<br>Who Is <em>Sad</em>'}</h1>
+      <p>${t('intro')}</p>
+      <div class="actions">
+        <a class="button primary" href="${resume?linkToStory(resume,lastRead.arc):linkToStory(first)}">${icon('book')}${t(resume?'continue':'start')}</a>
+        <button class="button" data-action="random">${icon('shuffle')}${t('random')}</button>
+      </div>
+      ${resume?`<div class="resume"><a href="${linkToStory(resume,lastRead.arc)}"><span>№ ${number(resume)}</span> ${escape(shortTitle(resume))}</a>
+        <a href="${linkToStory(first)}" data-restart>${t('start')}</a></div>`:''}
+    </div>
+    <img class="cover-art" src="./cover${activeTheme()==='dark'?'-night':''}.webp" width="1536" height="1024" fetchpriority="high" alt="">
   </section>
-  ${story?`<section class="memory-station" aria-label="${lang==='ru'?'Случайная иллюстрация из архива':'A random illustration from the archive'}">
-    <div class="station-top"><span><i class="status-dot" aria-hidden="true"></i>${lang==='ru'?'Случайная встреча':'A chance encounter'}</span><span class="station-number">№ ${String(story.order).padStart(3,'0')}</span><button class="text-button" data-action="shuffle-picture">${icon('shuffle')}${lang==='ru'?'Другая иллюстрация':'Another illustration'}</button></div>
-    <div class="station-content"><figure class="memory-screen"><a class="featured-image-link" href="${linkToStory(story)}" data-feature-id="${story.id}" aria-label="${t('read')}: ${escape(titleOf(story))}"><img class="featured-image" src="./${escape(item.image.path)}" alt="${escape(t('image')+' «'+shortTitle(story)+'»')}"></a><figcaption>${lang==='ru'?'Нажмите на рисунок, чтобы открыть диалог.':'Select the illustration to open its dialogue.'}<span aria-hidden="true">↗</span></figcaption></figure>
-    <div class="field-notes"><span class="eyebrow">${t('subtitle')}</span><div class="feature-caption" aria-live="polite" aria-atomic="true"><h2><a href="${linkToStory(story)}">${escape(shortTitle(story))}</a></h2><time datetime="${story.date}">${escape(dateOf(story.date))}</time></div><p class="field-excerpt">${escape(excerpt(story,lang))}</p><a class="button primary" href="${linkToStory(story)}">${t('read')} ${icon('arrow')}</a><div class="field-stamp" aria-hidden="true">${lang==='ru'?'Память<br>сохранилась':'Memory<br>remains'}</div></div></div>
-    <div class="station-bottom"><span>${archive.stories.length} ${t('count')} <span class="strip-separator">/</span> ${archive.meta.illustrations} ${t('illustrations')}</span><span>${lang==='ru'?'А роботу всё ещё грустно.':'And the robot is still sad.'}</span></div>
-  </section>`:''}
-  <section class="reading-entry" aria-label="${t('reader')}"><a class="button start-reading" href="${linkToStory(first)}">|← ${t('start')}</a>${resume?`<a class="resume-panel" href="${linkToStory(resume)}"><span class="eyebrow">${t('continue')}</span><strong>${escape(shortTitle(resume))}</strong><span>${Math.round(lastRead.progress||0)}% →</span></a>`:`<p>${t('short')}</p>`}<button class="text-button" data-action="random">${icon('shuffle')}${t('random')}</button></section>
-  <section class="home-search"><form class="search-field" data-form="search">${icon('search')}<input name="q" type="search" aria-label="${t('search')}" placeholder="${t('search')}" autocomplete="off"><button type="submit">${t('find')} ↗</button></form></section>
-  <section class="home-paths"><div class="section-heading"><div><span class="eyebrow">${lang==='ru'?'В памяти остались дороги':'The roads remain in memory'}</span><h2>${t('arcs')}</h2></div><a class="text-link" href="${href('arcs')}">${lang==='ru'?'Все маршруты':'All reading paths'} ↗</a></div><div class="path-list">${archive.arcs.slice(0,3).map((arc,i)=>`<a class="path-row" href="${href('catalog',{arc:arc.id})}"><span class="path-index">0${i+1}</span><span><strong>${escape(label(arc))}</strong><small>${escape(label(arc.description))}</small></span><span class="path-count">${archive.stories.filter(x=>x.arcs.includes(arc.id)).length} <span aria-hidden="true">↗</span></span></a>`).join('')}</div></section>
-  <section class="recent"><div class="section-heading"><div><span class="eyebrow">${lang==='ru'?'Время идёт':'Time goes on'}</span><h2>${t('latest')}</h2></div><a class="text-link" href="${href('catalog')}">${t('browse')} ↗</a></div><div class="story-list">${recent.map(s=>card(s)).join('')}</div></section>`;
+  <section class="recent">
+    ${sectionHeading(t('latest'),href('catalog',{sort:'newest',kind:'dialogue'}),t('latestAll'))}
+    <div class="new-stories">${recent.map(s=>card(s,{recent:true})).join('')}</div>
+  </section>
+  ${featured?`<section class="encounter" aria-live="polite">${encounter()}</section>`:''}
+  <section class="home-paths">${sectionHeading(t('arcs'),href('arcs'),t('paths'))}${paths(archive.arcs.slice(0,3))}</section>`;
+}
+function arcs() {
+  return `<section class="listing"><h1>${t('arcs')}</h1>
+    <p class="lead">${lang==='ru'?'Связанные диалоги в порядке публикации. Подборки составлены редакцией архива.':'Related dialogues in publication order, selected by the archive editors.'}</p>
+    ${paths(archive.arcs)}</section>`;
 }
 
-function catalog(isSaved = false) {
+function catalog(isSaved) {
   const params = Object.fromEntries(route.params);
   const arc = archive.arcs.find(x=>x.id===params.arc);
-  return `<section class="catalog-page"><div class="page-heading"><span class="eyebrow">${isSaved?t('saveHint'):t('subtitle')}</span><h1>${isSaved?t('saved'):arc?escape(label(arc)):t('catalog')}<span class="heading-dot">.</span></h1>${arc?`<p>${escape(label(arc.description))}</p><span class="collection-label">${t('curated')}</span>`:`<p>${lang==='ru'?'Любая встреча с чего-нибудь начинается.':'Every encounter begins somewhere.'}</p>`}</div><form class="search-field catalog-search" data-form="search">${icon('search')}<input id="catalog-query" name="q" type="search" value="${escape(params.q||'')}" placeholder="${t('search')}" aria-label="${t('search')}" autocomplete="off"><button type="submit">${t('find')}</button></form><div class="filters"><label><span class="sr-only">${t('year')}</span><select data-filter="year">${options([['',t('year')],...[...new Set(archive.stories.map(s=>s.date.slice(0,4)))].map(y=>[y,y])],params.year||'')}</select></label><label><span class="sr-only">${t('kinds')}</span><select data-filter="kind">${options([['',t('kinds')],...['dialogue','canon','extra','illustrated'].map(k=>[k,t(k)])],params.kind||'')}</select></label><label><span class="sr-only">${t('arcs')}</span><select data-filter="arc">${options([['',t('arcs')],...archive.arcs.map(a=>[a.id,label(a)])],params.arc||'')}</select></label><label class="sort-filter"><span class="sr-only">${t('oldest')}</span><select data-filter="sort">${options(['oldest','newest','title'].map(x=>[x,t(x==='title'?'az':x)]),params.sort||'oldest')}</select></label></div><div class="tag-filter" role="group" aria-label="${t('tags')}"><button data-tag="" class="tag-chip ${!params.tag?'selected':''}" aria-pressed="${!params.tag}">${t('all')}</button>${archive.tags.map(tag=>`<button class="tag-chip ${params.tag===tag.id?'selected':''}" data-tag="${tag.id}" aria-pressed="${params.tag===tag.id}">${escape(label(tag))}</button>`).join('')}</div><div id="catalog-results" aria-live="polite"></div></section>`;
+  const years = [...new Set(archive.stories.map(s=>s.date.slice(0,4)))].sort().reverse();
+  const select = (key, title, values) => `<label><span class="sr-only">${title}</span>
+    <select data-filter="${key}">${values.map(([id,text])=>`<option value="${escape(id)}" ${(params[key]||'')===id?'selected':''}>${escape(text)}</option>`).join('')}</select>
+  </label>`;
+  return `<section class="listing">
+    ${arc&&!isSaved?`<a class="text-link" href="${href('arcs')}">${icon('back')}${t('arcs')}</a>`:''}
+    <h1>${isSaved?t('saved'):arc?escape(label(arc)):t('catalog')}</h1>
+    ${isSaved||arc?`<p class="lead">${isSaved?t('saveHint'):escape(label(arc.description))}</p>`:''}
+    <form class="search-field" role="search">${icon('search')}
+      <input id="catalog-query" name="q" type="search" value="${escape(params.q||'')}" placeholder="${t('placeholder')}" aria-label="${t('placeholder')}" autocomplete="off">
+      <button type="submit">${t('search')}</button>
+    </form>
+    <div class="filters">
+      ${select('year',t('year'),[['',t('year')],...years.map(y=>[y,y])])}
+      ${select('kind',t('kinds'),[['',t('kinds')],...['dialogue','canon','extra','illustrated'].map(k=>[k,t(k)])])}
+      ${select('arc',t('collections'),[['',t('collections')],...archive.arcs.map(a=>[a.id,label(a)])])}
+      ${select('tag',t('all'),[['',t('all')],...archive.tags.map(tag=>[tag.id,label(tag)])])}
+      ${select('sort',t('sort'),[['oldest',t('oldest')],['newest',t('newest')],['title',t('az')]])}
+    </div>
+    <div id="catalog-results"></div>
+  </section>`;
 }
 function renderResults() {
   const holder = $('#catalog-results');
   if (!holder) return;
   const p = Object.fromEntries(route.params);
-  const stories = filterStories(archive.stories,{query:p.q,tag:p.tag,arc:p.arc,year:p.year,kind:p.kind,sort:p.sort,saved:route.view==='saved'?saved:null});
+  const isSaved = route.view==='saved';
+  const stories = filterStories(archive.stories,{query:p.q,tag:p.tag,arc:p.arc,year:p.year,kind:p.kind,
+    sort:p.sort,lang,saved:isSaved?saved:null});
   const active = ['q','tag','arc','year','kind'].some(k=>p[k]);
-  holder.innerHTML = `<div class="results-bar"><span>${t('results')}: <b>${stories.length}</b></span>${active?`<a href="${href(route.view)}">${t('reset')} ×</a>`:''}</div>${stories.length?`<div class="story-list">${stories.slice(0,visibleLimit).map(s=>card(s,p.arc)).join('')}</div>${stories.length>visibleLimit?`<button class="button load-more" data-action="more">${t('more')} <span>${Math.min(24,stories.length-visibleLimit)}</span> ↓</button>`:''}`:`<div class="empty-state">${robotMark}<h2>${t('nothing')}</h2><p>${t(route.view==='saved'&&!active?'noSaved':'noResults')}</p>${active?`<a class="button" href="${href(route.view)}">${t('reset')}</a>`:''}</div>`}`;
+  const empty = isSaved && !saved.size;
+  holder.innerHTML = `<div class="results-bar">
+    <span role="status">${t('results')} <b>${stories.length}</b></span>
+    ${active?`<a class="text-link" href="${href(route.view)}">${t('reset')}${icon('close')}</a>`:''}</div>
+    ${stories.length?`<div class="results">${stories.slice(0,visibleLimit).map(s=>card(s,{arc:p.arc})).join('')}</div>
+      ${stories.length>visibleLimit?`<button class="button load-more" data-action="more">${t('more')} ${Math.min(24,stories.length-visibleLimit)}</button>`:''}`:
+      `<div class="empty-state">${robotMark}<h2 tabindex="-1">${t(empty?'empty':'nothing')}</h2><p>${t(empty?'noSaved':'noResults')}</p>
+      <a class="button" href="${href(empty?'catalog':route.view)}">${t(empty?'catalog':'reset')}</a></div>`}`;
 }
-function arcs() {
-  return `<section class="arcs-page"><div class="page-heading"><span class="eyebrow">${lang==='ru'?'Несколько дорог через один мир':'Several paths through one world'}</span><h1>${t('arcs')}<span class="heading-dot">.</span></h1><p>${lang==='ru'?'Редакторские маршруты по связанным диалогам. Они помогают ориентироваться и не заменяют авторскую хронологию.':'Editorial reading paths through connected dialogues. They help you find your way and preserve publication order.'}</p></div><div class="arc-grid">${archive.arcs.map((arc,i)=>`<a class="arc-card" href="${href('catalog',{arc:arc.id})}"><div class="arc-card-top"><span>0${i+1}</span>${icon('arrow')}</div><span class="eyebrow">${t('curated')}</span><h2>${escape(label(arc))}</h2><p>${escape(label(arc.description))}</p><div class="arc-card-foot">${archive.stories.filter(s=>s.arcs.includes(arc.id)).length} ${t('count')} <span>→</span></div></a>`).join('')}</div></section>`;
+
+function materialCredit(credit) {
+  const names = credit.authors.map(person => person.url ? `<a href="${escape(person.url)}">${escape(person.name)}</a>` : escape(person.name)).join(', ') || (lang==='ru'?'уточняется':'being researched');
+  const pending = !credit.authors.length || credit.status==='verified' ? '' : (lang==='ru'?' (уточняется)':' (unverified)');
+  const license = credit.license?.status==='verified' ? ` <a href="${escape(credit.license.url)}">${escape(credit.license.id)}</a>` : '';
+  return names + pending + license;
+}
+function workCredits(story) {
+  return `<div class="work-credits"><p><strong>${lang==='ru'?'Авторство текста':'Text credits'}:</strong> ${materialCredit(story.credits.text)}</p>${story.images.length?`<p><strong>${lang==='ru'?'Авторство рисунка':'Illustration credits'}:</strong> ${materialCredit(story.images[0].credits)}</p>`:''}${lang==='en'&&story.credits.translations.en?`<p><strong>Translation:</strong> ${materialCredit(story.credits.translations.en)}</p>`:''}</div>`;
+}
+function readingTitle(story) {
+  const title = titleOf(story);
+  const name = shortTitle(story);
+  if (title===name) return escape(title);
+  return `<span class="reading-title-prefix">${escape(title.slice(0,-name.length).trim())}</span> <span class="reading-title-name">${escape(name)}</span>`;
 }
 
 function renderBody(text) {
   const sourceLookup = new Map(archive.stories.flatMap(s=>s.sources.map(source=>[source.url.replace(/^https?:\/\/(?:www\.)?/, '').replace(/\/$/,''),s])));
   return text.split(/\n\s*\n/).map(paragraph=>`<p>${paragraph.split(/(https?:\/\/[^\s<>]+)/g).map(part=>{
-    if (!/^https?:\/\//.test(part)) return escape(part);
+    if (!/^https?:\/\//.test(part)) return escape(part).replace(/^- /gm,'— ');
     const target = sourceLookup.get(part.replace(/^https?:\/\/(?:www\.)?/,'').replace(/\/$/,''));
-    return target?`<a href="${linkToStory(target)}">${escape(part)}</a>`:`<a href="${escape(part)}" target="_blank" rel="noopener noreferrer">${escape(part)}</a>`;
+    return target?`<a href="${linkToStory(target)}">${escape(part)}</a>`:`<a href="${escape(part)}">${escape(part)}</a>`;
   }).join('')}</p>`).join('');
 }
-function sequenceControls(story, arc, position) {
-  const matches = filterStories(archive.stories, arc ? {arc} : {kind:story.kind});
-  const list = matches.some(item=>item.id===story.id) ? matches : filterStories(archive.stories,{kind:story.kind});
-  const index = list.findIndex(item=>item.id===story.id);
-  const ru = lang==='ru';
-  const control = (item, text) => item ? `<a href="${linkToStory(item,arc)}">${text}</a>` : `<span aria-disabled="true">${text}</span>`;
-  return `<nav class="sequence-controls" aria-label="${ru?'Навигация по диалогам':'Dialogue navigation'} — ${position==='top'?(ru?'перед текстом':'before the text'):(ru?'после текста':'after the text')}">${control(index>0?list[0]:null,ru?'|← Начало':'|← First')}${control(list[index-1],'← '+t('previous'))}<button class="sequence-random" data-action="random" data-arc="${escape(arc)}">${icon('shuffle')}${ru?'Случайный':'Random'}</button>${control(list[index+1],t('next')+' →')}${control(index<list.length-1?list.at(-1):null,ru?'Конец →|':'Last →|')}</nav>`;
-}
 
+function sequenceControls(list, index, arc, position) {
+  function control(i, name, graphic, reverse = false) {
+    const item = list[i];
+    const label = t(name);
+    const enabled = item && i !== index;
+    const adjacent = name === 'next' || name === 'previous';
+    const caption = adjacent ? `<span>${label}${position==='after' && enabled ? `<strong>${escape(shortTitle(item))}</strong>`:''}</span>` : '';
+    const attrs = `class="${name}" title="${label}" aria-label="${label}${enabled?' — '+escape(shortTitle(item)):''}"`;
+    const inner = reverse ? caption + icon(graphic) : icon(graphic) + caption;
+    return enabled ? `<a ${attrs} href="${linkToStory(item,arc)}">${inner}</a>`
+      : `<span ${attrs} aria-disabled="true">${inner}</span>`;
+  }
+  return `<nav class="sequence ${position}" aria-label="${t(position)}">
+    ${control(0,'first','first')}${control(index-1,'previous','back')}
+    ${list.length>1?action('random','shuffle',t('random')):''}
+    ${control(index+1,'next','arrow',true)}${control(list.length-1,'last','last')}
+  </nav>`;
+}
+function illustration(story, image) {
+  const alt = escape(t('image')+' «'+shortTitle(story)+'»');
+  const src = './'+escape(image.path);
+  return `<figure class="reading-illustration">
+    <button data-action="zoom" aria-label="${t('imageFull')}">
+      <img src="${src}" width="${image.width}" height="${image.height}" alt="${alt}">
+      <span>${icon('zoom')}</span>
+    </button>
+    <dialog aria-label="${alt}">
+      <div class="picture-toolbar"><a href="${src}">${t('original')}</a>
+        <button data-action="magnify" aria-pressed="false" aria-label="${lang==='ru'?'Увеличить вдвое':'Double size'}">2×</button>
+        ${action('close','close',t('close'))}
+      </div>
+      <div class="picture-viewport" tabindex="0"><img src="${src}" alt="${alt}"></div>
+    </dialog>
+  </figure>`;
+}
+function sources(story) {
+  const platforms = {proza:'Проза.ру',telegram:'Telegram',tumblr:'Tumblr',vk:'ВКонтакте'};
+  const primary = lang==='ru'?'первоисточник':'primary source';
+  const mirror = lang==='ru'?'зеркало':'mirror';
+  return `<aside class="reading-sources">
+    <h2>${t('source')}</h2>
+    <div class="source-links">${story.sources.map(s=>`<a href="${escape(s.url)}">${platforms[s.platform]} (${s.role==='primary'?primary:mirror})</a>`).join('')}</div>
+    ${workCredits(story)}
+    <p>${lang==='ru'?'Соавторы проекта':'Project coauthors'} ${authorLinks()}</p>
+    <a href="${href('about')}">${lang==='ru'?'Об авторстве и лицензиях':'Credits and licensing'}</a>
+  </aside>`;
+}
 function reader() {
-  const story = archive.stories.find(s=>s.id===route.id);
+  const story = getStory(route.id);
   if (!story) return `<section class="empty-state"><h1>${lang==='ru'?'Диалог не найден':'Dialogue not found'}</h1><a class="button" href="${href('catalog')}">${t('back')}</a></section>`;
-  const arc = route.params.get('arc')||'';
+  const arc = story.arcs.find(id=>id===route.params.get('arc')) || '';
   const list = filterStories(archive.stories, arc ? {arc} : {kind:story.kind});
   const index = list.findIndex(s=>s.id===story.id);
-  const previous = list[index-1], next = list[index+1];
+  const from = history.state?.from;
+  const back = from ? href(from.view,{...from.params,lang}) : href('catalog',{arc});
   const bodyLang = story.text[lang] != null ? lang : lang==='ru'?'en':'ru';
   const body = story.text[bodyLang] || '';
-  const minutes = Math.max(1,Math.ceil(body.split(/\s+/).length/190));
-  return `<section class="reader-page"><div class="reader-toolbar"><a class="text-link" href="${href('catalog',{arc})}">← ${t('back')}</a><div class="reading-controls" role="group" aria-label="${t('display')}"><button data-action="font-down" aria-label="${lang==='ru'?'Уменьшить текст':'Decrease text size'}">A−</button><button data-action="font-up" aria-label="${lang==='ru'?'Увеличить текст':'Increase text size'}">A+</button></div></div>${sequenceControls(story,arc,'top')}<article class="reading-article"><header class="reading-header"><div class="eyebrow">${t(story.kind==='dialogue'?'number':story.kind)} ${String(story.order).padStart(3,'0')} <span>·</span> <time datetime="${story.date}" title="${t('date')}">${escape(dateOf(story.date))}</time> <span>·</span> ${minutes} ${t('readTime')}</div><h1>${readingTitle(story)}</h1><div class="reading-meta"><div class="tags">${tagLinks(story)}</div>${bookmarkButton(story)}</div>${lang==='en'&&body&&story.translation.status==='ai-draft'?`<div class="draft-notice">${t('draft')} <a href="${href('about')}">${lang==='ru'?'О переводе':'About this edition'} ↗</a></div>`:''}</header>${story.contentNote?`<p class="content-note">${escape(label(story.contentNote))}</p>`:''}${bodyLang!==lang?`<p class="content-note">${t(bodyLang==='en'?'onlyEnglish':'onlyRussian')}</p>`:''}${body?`<div class="story-body" lang="${bodyLang}" style="--reading-size:${fontSize}px">${renderBody(body)}</div>`:''}${story.images.map((image,i)=>`<figure class="reading-illustration"><a href="./${escape(image.path)}" target="_blank" rel="noopener" aria-label="${t('imageFull')}"><img src="./${escape(image.path)}" alt="${escape(t('image')+' «'+shortTitle(story)+'»'+(story.images.length>1?' '+(i+1):''))}" loading="lazy"></a></figure>`).join('')}${lang==='en'&&(story.translation.adaptationNote||story.translation.translatorNote)?`<aside class="translation-notes">${story.translation.adaptationNote?`<p><strong>${t('adaptation')}.</strong> ${escape(story.translation.adaptationNote)}</p>`:''}${story.translation.translatorNote?`<p><strong>${t('note')}.</strong> ${escape(story.translation.translatorNote)}</p>`:''}</aside>`:''}<div class="reading-sources"><span class="eyebrow">${t('source')}</span><div>${story.sources.map(s=>`<a href="${escape(s.url)}" target="_blank" rel="noopener noreferrer">${({proza:'Проза.ру',telegram:'Telegram',tumblr:'Tumblr · English',vk:'ВКонтакте'})[s.platform]} · ${s.role==='primary'?(lang==='ru'?'первоисточник':'primary source'):(lang==='ru'?'зеркало':'mirror')} ↗</a>`).join('')}</div>${workCredits(story)}<p>${lang==='ru'?'Соавторы проекта:':'Project coauthors:'} ${authorLinks()}. <a href="${href('about')}">${lang==='ru'?'Об авторстве и лицензиях':'Credits and licensing'}</a></p><button class="text-button" data-action="copy">${t('copy')} ↗</button></div><nav class="reading-pagination" aria-label="${t('reader')}">${previous?`<a href="${linkToStory(previous,arc)}"><span class="eyebrow">← ${t('previous')}</span><strong>${escape(shortTitle(previous))}</strong></a>`:'<span></span>'}${next?`<a href="${linkToStory(next,arc)}"><span class="eyebrow">${t('next')} →</span><strong>${escape(shortTitle(next))}</strong></a>`:`<a href="${href('catalog')}"><span class="eyebrow">${t('browse')} →</span><strong>${t('foot')}</strong></a>`}</nav></article>${sequenceControls(story,arc,'bottom')}<div class="reading-progress" id="reading-progress" aria-hidden="true"></div></section>`;
+  const minutes = Math.ceil(body.split(/\s+/).length/190);
+  const {adaptationNote,translatorNote,status} = story.translation;
+  return `<section class="reader-page">
+    <div class="reader-toolbar">
+      <a class="text-link" href="${back}" data-return>${icon('back')}${t(from?.view==='saved'?'toSaved':arc?'toCollection':'back')}</a>
+      ${sequenceControls(list,index,arc,'before')}
+      <div class="reader-actions">
+        ${body?`<div class="size-control" role="group" aria-label="${t('display')}">
+          <button data-action="font-down" title="${t('smaller')}" aria-label="${t('smaller')}" aria-disabled="${fontSize===16}">A−</button>
+          <button data-action="font-up" title="${t('larger')}" aria-label="${t('larger')}" aria-disabled="${fontSize===26}">A+</button>
+        </div>`:''}
+        ${action('copy','link',t('copy'))}${bookmarkButton(story)}
+      </div>
+    </div>
+    <article>
+      <div class="spread ${story.images.length&&body?'illustrated':''}">
+        <div class="reading-copy">
+          <header class="reading-header">
+            <div class="metadata">
+              <span>${t(story.kind==='dialogue'?'number':story.kind)} № ${number(story)}</span>${time(story)}${body?`<span>${minutes} ${t('readTime')}</span>`:''}
+            </div>
+            <h1>${readingTitle(story)}</h1>
+            ${lang==='en'&&body&&status==='ai-draft'?`<a class="note" href="${href('about')}">${t('draft')}</a>`:''}
+          </header>
+          ${story.contentNote?`<p class="note">${escape(label(story.contentNote))}</p>`:''}
+          ${bodyLang!==lang?`<p class="note">${t(bodyLang==='en'?'onlyEnglish':'onlyRussian')}</p>`:''}
+          ${body?`<div class="story-body" lang="${bodyLang}" style="--reading-size:${fontSize/16}rem">${renderBody(body)}</div>`:''}
+        </div>
+        ${story.images.map(image=>illustration(story,image)).join('')}
+      </div>
+      ${lang==='en'&&(adaptationNote||translatorNote)?`<aside class="note">
+        ${adaptationNote?`<p><strong>${t('adaptation')}.</strong> ${escape(adaptationNote)}</p>`:''}
+        ${translatorNote?`<p><strong>${t('note')}.</strong> ${escape(translatorNote)}</p>`:''}
+      </aside>`:''}
+      <div class="tags">${tagLinks(story)}</div>
+      ${sequenceControls(list,index,arc,'after')}
+      ${sources(story)}
+    </article>
+    <div id="reading-progress" aria-hidden="true"></div>
+  </section>`;
 }
 
 function about() {
   const ru = lang==='ru';
-  return `<section class="about-page"><div class="page-heading"><span class="eyebrow">${ru?'Всё в одном месте':'Everything in one place'}</span><h1>${t('about')}<span class="heading-dot">.</span></h1><p>${t('short')}</p></div><div class="about-prose"><h2>${ru?'Робот и его мир':'The robot and his world'}</h2><p>${ru?'Робот скитается по миру в поисках ответа на неизвестный вопрос. Он встречает людей, идеи, вещи и других роботов. Ему грустно.':'The robot wanders the world in search of an answer to an unknown question. He meets people, ideas, things and other robots. He is sad.'}</p><p>${ru?'«Робот, которому грустно» создан в соавторстве':'The Robot Who Is Sad was created jointly by'} ${authorLinks()}. ${ru?'Здесь можно читать по порядку, искать сразу на двух языках и собирать собственные закладки.':'Read in order, search both languages and collect your own bookmarks.'}</p><h2>${ru?'Источники и полнота':'Sources and coverage'}</h2><p>${ru?'Первоисточник проекта — ВКонтакте. Telegram, Проза.ру и Tumblr — зеркала. При восстановлении тексты, иллюстрации и первоначальная хронология сверяются с VK.':'VK is the project’s primary source. Telegram, Proza.ru and Tumblr are mirrors. Restored texts, illustrations and original publication order are checked against VK.'}</p><ul><li><a href="https://vk.ru/sadrobo">ВКонтакте</a>: ${ru?'первоисточник; включены все 322 поста локальной выгрузки. Даты и последовательность взяты из VK, начиная с 2013 года. Скрытые и удалённые посты эта выгрузка не подтверждает.':'primary source; all 322 posts in the local export are included, with VK dates and order starting in 2013. This does not establish coverage of hidden or deleted posts.'}</li><li><a href="https://t.me/sadrobo">Telegram</a>: ${ru?'зеркало; вся доступная публичная лента до сообщения № 58. Служебные записи сохранены в выгрузке и исключены из читалки.':'mirror; the accessible public feed through message 58. Service messages are retained in the source files and omitted from the reader.'}</li><li><a href="https://proza.ru/avtor/sadrobo">Проза.ру</a>: ${ru?'зеркало; 244 публикации. Совпадающие тексты объединены с VK. Три дополнения без найденного поста VK сохранены с датами зеркал.':'mirror; 244 publications. Matching works share a VK record. Three supplements with no matching VK post retain mirror dates.'}</li><li><a href="https://therobotwhoissad.tumblr.com/">Tumblr</a>: ${ru?'зеркало прежней английской редакции; 10 публикаций и иллюстрации. Русский «Олимпийский огонь» восстановлен из VK, прежняя английская версия сохранена.':'mirror of the earlier English edition; 10 posts and illustrations. The Russian Olympic Flame has been recovered from VK; its original English edition is preserved.'}</li></ul><p>${ru?'Фотографии VK: сохранено':'VK photos downloaded:'} ${archive.meta.vk.downloadedPhotos} / ${archive.meta.vk.photos}. ${ru?'Не скачано:':'Missing:'} ${archive.meta.vk.missingPhotos}. <a href="./downloads/content/vk-missing-photos.md">${ru?'Список недостающих фото и ошибок':'Missing photos and error report'} ↓</a></p><p>${ru?'Даты VK показаны по московскому времени. Точный Unix timestamp сохранён в данных. Четыре монолога Джорджа Мартина возвращены к отдельным исходным постам; собранная версия зеркала сохранена в исходниках.':'VK dates use Moscow time; exact Unix timestamps are retained. Four George Martin monologues follow their separate original posts; the collected mirror edition remains in the source files.'}</p><p>${ru?'Точные повторы объединяются с сохранением ссылок. Похожие названия не считаются дублями: например, разные встречи с Создателем или Зеркалом остаются отдельными. Арки и темы — редакторская навигация.':'Exact repeats are merged while retaining their source links. Similar titles are not duplicates: different encounters with Creator or Mirror remain separate. Arcs and themes are editorial navigation.'}</p><h2>${ru?'Авторы отдельных работ':'Individual contributors'}</h2><p>${ru?'Часть диалогов и рисунков прислана участниками сообщества. Автор текста и художник могут быть разными людьми. Dreven и FreeSlave — соавторы проекта; авторство каждой работы устанавливается отдельно. Пока оно не проверено, в подписи указано «уточняется». Это не означает, что работа анонимная или принадлежит соавторам проекта.':'Some dialogues and illustrations were contributed by community members. Writers and artists may be different people. Dreven and FreeSlave are the project coauthors; each work’s authorship is recorded separately. Unchecked credits are marked as being researched, without assigning them to the project coauthors.'}</p><p>${ru?'Лицензия CC BY 4.0 не назначается автоматически присланным материалам и их переводам: сведения о правах проверяются отдельно для текста и изображения. Подтверждённые имена, источники и лицензии сохраняются в скачиваемых данных.':'CC BY 4.0 is not automatically assigned to contributed works or their translations. Rights are checked separately for text and images. Confirmed names, evidence and licences are included in the downloadable data.'}</p><p>${ru?'Подтверждено авторство текстов:':'Verified text credits:'} ${archive.meta.attribution.textsVerified} / ${archive.meta.attribution.textsTotal}; ${ru?'иллюстраций:':'illustrations:'} ${archive.meta.attribution.illustrationsVerified} / ${archive.meta.attribution.illustrationsTotal}. <a href="https://github.com/drevendev/SadRobo/issues/1">${ru?'Ход восстановления авторства':'Attribution research'} ↗</a></p><h2>${ru?'Английская редакция':'The English edition'}</h2><p>${ru?'Перевод опирается на прежние образцы Tumblr: простые фразы, короткие диалоги, буквальная логика и сухие развязки. В английской адаптации смягчены отдельные грубые или натуралистичные места; существенные изменения отмечены под текстом. Русский оригинал не редактировался.':'The translation follows the earlier Tumblr examples: simple phrases, short exchanges, literal logic and dry endings. Some harsh or graphic passages are softened in the English adaptation; material changes are noted beneath the text. The Russian original is preserved.'}</p><p>${ru?'Все новые английские переводы отмечены как черновики AI. Авторская вычитка ещё требуется. Исходная английская версия Tumblr также сохранена в выгрузке.':'All new English translations are marked as AI drafts and still need author review. The original Tumblr English edition is also preserved in the downloads.'}</p><h2>${ru?'Использование и атрибуция':'Reuse and attribution'}</h2><p>${ru?'Собственные материалы соавторов проекта, для которых подтверждены их права, распространяются по':'The project coauthors’ own materials, where their rights are confirmed, are available under'} <a href="https://creativecommons.org/licenses/by/4.0/">Creative Commons Attribution 4.0 International (CC BY 4.0)</a>. ${ru?'Для таких материалов разрешены копирование, изменения и коммерческое использование с атрибуцией. Указывайте фактических авторов конкретного материала и источник, добавляйте ссылку на лицензию и отмечайте изменения.':'Such materials may be copied, adapted and used commercially with attribution. Credit the actual contributors to the specific material and the source, link the licence and indicate changes.'}</p><blockquote>${ru?'«Робот, которому грустно» — Dreven и FreeSlave. Источник: github.com/drevendev/SadRobo. CC BY 4.0. Изменения: [описание].':'The Robot Who Is Sad — Dreven and FreeSlave. Source: github.com/drevendev/SadRobo. CC BY 4.0. Changes: [description].'}</blockquote><p>${ru?'Права на упоминаемых чужих персонажей, товарные знаки и возможные сторонние элементы иллюстраций остаются у их правообладателей. Код читалки — MIT.':'Referenced third-party characters, trademarks and any third-party elements in illustrations remain with their respective rightsholders. The reader code is MIT licensed.'}</p><h2>${ru?'Скачать и продолжить':'Download and contribute'}</h2><div class="download-links"><a href="./downloads/stories.json" download>JSON · RU + EN ↓</a><a href="https://github.com/drevendev/SadRobo/tree/master/content">${ru?'Исходный архив':'Source archive'} ↗</a><a href="./downloads/ATTRIBUTION.md">${ru?'Атрибуция':'Attribution'} ↓</a><a href="https://github.com/drevendev/SadRobo/issues">${ru?'Исправить или дополнить':'Corrections & additions'} ↗</a></div><p class="muted">${ru?'Закладки, тема, размер текста и место чтения хранятся локально в браузере. Аналитики и внешних шрифтов нет.':'Bookmarks, theme, text size and reading position stay in your browser. No analytics or external fonts.'}</p><p class="eyebrow">${t('updated')}</p></div></section>`;
+  return `<section class="about-page"><div class="page-heading"><h1>${t('about')}</h1>
+    <p>${t('short')}</p></div><div class="about-prose">
+    <h2>${ru?'Робот и его мир':'The robot and his world'}</h2>
+    <p>${ru?'Робот скитается по миру в поисках ответа на неизвестный вопрос. Он встречает людей, идеи, вещи и других роботов. Ему грустно.':'The robot wanders the world in search of an answer to an unknown question. He meets people, ideas, things and other robots. He is sad.'}</p>
+    <p>${ru?'«Робот, которому грустно» создан в соавторстве':'The Robot Who Is Sad was created jointly by'} ${authorLinks()}. ${ru?'Здесь можно читать по порядку, искать сразу на двух языках и собирать собственные закладки.':'Read in order, search both languages and collect your own bookmarks.'}</p>
+    <h2>${ru?'Источники и полнота':'Sources and coverage'}</h2>
+    <p>${ru?'Первоисточник проекта — ВКонтакте. Telegram, Проза.ру и Tumblr — зеркала. При восстановлении тексты, иллюстрации и первоначальная хронология сверяются с VK.':'VK is the project’s primary source. Telegram, Proza.ru and Tumblr are mirrors. Restored texts, illustrations and original publication order are checked against VK.'}</p>
+    <ul>
+    <li><a href="https://vk.ru/sadrobo">ВКонтакте</a>: ${ru?'первоисточник; в архиве сохранено '+archive.meta.vk.posts+' публикаций. Даты и последовательность взяты из VK, начиная с 2013 года. Скрытые и удалённые посты эта выгрузка не подтверждает.':'primary source; the archive includes '+archive.meta.vk.posts+' posts, with VK dates and order starting in 2013. This does not establish coverage of hidden or deleted posts.'}</li>
+    <li><a href="https://t.me/sadrobo">Telegram</a>: ${ru?'зеркало; доступные публикации до сообщения № 61. Служебные записи сохранены в выгрузке и исключены из читалки.':'mirror; the accessible public feed through message 61. Service messages are retained in the source files and omitted from the reader.'}</li>
+    <li><a href="https://proza.ru/avtor/sadrobo">Проза.ру</a>: ${ru?'зеркало; 244 публикации. Совпадающие тексты объединены с VK. Три дополнения без найденного поста VK сохранены с датами зеркал.':'mirror; 244 publications. Matching works share a VK record. Three supplements with no matching VK post retain mirror dates.'}</li>
+    <li><a href="https://therobotwhoissad.tumblr.com/">Tumblr</a>: ${ru?'зеркало прежней английской редакции; 10 публикаций и иллюстрации. Русский «Олимпийский огонь» восстановлен из VK, прежняя английская версия сохранена.':'mirror of the earlier English edition; 10 posts and illustrations. The Russian Olympic Flame has been recovered from VK; its original English edition is preserved.'}</li></ul>
+    <p>${ru?'Фотографии VK: сохранено':'VK photos downloaded:'} ${archive.meta.vk.downloadedPhotos} / ${archive.meta.vk.photos}. ${ru?'Не скачано:':'Missing:'} ${archive.meta.vk.missingPhotos}. <a href="./downloads/content/vk-missing-photos.md">${ru?'Список недостающих фото и ошибок':'Missing photos and error report'} ↓</a></p>
+    <p>${ru?'Даты VK показаны по московскому времени. Точный Unix timestamp сохранён в данных. Четыре монолога Джорджа Мартина возвращены к отдельным исходным постам; собранная версия зеркала сохранена в исходниках.':'VK dates use Moscow time; exact Unix timestamps are retained. Four George Martin monologues follow their separate original posts; the collected mirror edition remains in the source files.'}</p>
+    <p>${ru?'Точные повторы объединяются с сохранением ссылок. Похожие названия не считаются дублями: например, разные встречи с Создателем или Зеркалом остаются отдельными. Арки и темы — редакторская навигация.':'Exact repeats are merged while retaining their source links. Similar titles are not duplicates: different encounters with Creator or Mirror remain separate. Arcs and themes are editorial navigation.'}</p>
+    <h2>${ru?'Авторы отдельных работ':'Individual contributors'}</h2>
+    <p>${ru?'Часть диалогов и рисунков прислана участниками сообщества. Автор текста и художник могут быть разными людьми. Dreven и FreeSlave — соавторы проекта; авторство каждой работы устанавливается отдельно. Пока оно не проверено, в подписи указано «уточняется». Это не означает, что работа анонимная или принадлежит соавторам проекта.':'Some dialogues and illustrations were contributed by community members. Writers and artists may be different people. Dreven and FreeSlave are the project coauthors; each work’s authorship is recorded separately. Unchecked credits are marked as being researched, without assigning them to the project coauthors.'}</p>
+    <p>${ru?'Лицензия CC BY 4.0 не назначается автоматически присланным материалам и их переводам: сведения о правах проверяются отдельно для текста и изображения. Подтверждённые имена, источники и лицензии сохраняются в скачиваемых данных.':'CC BY 4.0 is not automatically assigned to contributed works or their translations. Rights are checked separately for text and images. Confirmed names, evidence and licences are included in the downloadable data.'}</p>
+    <p>${ru?'Подтверждено авторство текстов:':'Verified text credits:'} ${archive.meta.attribution.textsVerified} / ${archive.meta.attribution.textsTotal}; ${ru?'иллюстраций:':'illustrations:'} ${archive.meta.attribution.illustrationsVerified} / ${archive.meta.attribution.illustrationsTotal}. <a href="https://github.com/drevendev/SadRobo/issues/1">${ru?'Ход восстановления авторства':'Attribution research'}</a></p>
+    <h2>${ru?'Английская редакция':'The English edition'}</h2>
+    <p>${ru?'Перевод опирается на прежние образцы Tumblr: простые фразы, короткие диалоги, буквальная логика и сухие развязки. В английской адаптации смягчены отдельные грубые или натуралистичные места; существенные изменения отмечены под текстом. Русский оригинал не редактировался.':'The translation follows the earlier Tumblr examples: simple phrases, short exchanges, literal logic and dry endings. Some harsh or graphic passages are softened in the English adaptation; material changes are noted beneath the text. The Russian original is preserved.'}</p>
+    <p>${ru?'Все новые английские переводы отмечены как черновики AI. Авторская вычитка ещё требуется. Исходная английская версия Tumblr также сохранена в выгрузке.':'All new English translations are marked as AI drafts and still need author review. The original Tumblr English edition is also preserved in the downloads.'}</p>
+    <h2>${ru?'Использование и атрибуция':'Reuse and attribution'}</h2>
+    <p>${ru?'Собственные материалы соавторов проекта, для которых подтверждены их права, распространяются по':'The project coauthors’ own materials, where their rights are confirmed, are available under'} <a href="https://creativecommons.org/licenses/by/4.0/">Creative Commons Attribution 4.0 International (CC BY 4.0)</a>. ${ru?'Для таких материалов разрешены копирование, изменения и коммерческое использование с атрибуцией. Указывайте фактических авторов конкретного материала и источник, добавляйте ссылку на лицензию и отмечайте изменения.':'Such materials may be copied, adapted and used commercially with attribution. Credit the actual contributors to the specific material and the source, link the licence and indicate changes.'}</p>
+    <blockquote>${ru?'«Робот, которому грустно» — Dreven и FreeSlave. Источник: github.com/drevendev/SadRobo. CC BY 4.0. Изменения: [описание].':'The Robot Who Is Sad — Dreven and FreeSlave. Source: github.com/drevendev/SadRobo. CC BY 4.0. Changes: [description].'}</blockquote>
+    <p>${ru?'Права на упоминаемых чужих персонажей, товарные знаки и возможные сторонние элементы иллюстраций остаются у их правообладателей. Код читалки — MIT.':'Referenced third-party characters, trademarks and any third-party elements in illustrations remain with their respective rightsholders. The reader code is MIT licensed.'}</p>
+    <p>${ru?'Дневная и ночная обложки созданы с помощью ИИ по мотивам':'The day and night covers were generated with AI based on'} <a href="${linkToStory(archive.stories[0])}">${ru?'первого рисунка робота':'the first drawing of the robot'}</a>. ${ru?'Оригиналы иллюстраций сохранены в диалогах.':'The dialogues retain their original illustrations.'}</p>
+    <h2>${ru?'Скачать и продолжить':'Download and contribute'}</h2><div class="download-links"><a href="./downloads/stories.json" download>JSON RU + EN ↓</a><a href="https://github.com/drevendev/SadRobo/tree/master/content">${ru?'Исходный архив':'Source archive'}</a><a href="./downloads/ATTRIBUTION.md">${ru?'Атрибуция':'Attribution'} ↓</a><a href="https://github.com/drevendev/SadRobo/issues">${ru?'Исправить или дополнить':'Corrections & additions'}</a></div><p class="muted">${ru?'Закладки, тема, размер текста и место чтения хранятся локально в браузере. Аналитики и внешних шрифтов нет.':'Bookmarks, theme, text size and reading position stay in your browser. No analytics or external fonts.'}</p><p class="eyebrow">${t('updated')} ${dateOf(archive.meta.updated)}</p></div></section>`;
 }
 
-function render({scroll = true} = {}) {
-  const previousView = route?.view;
+let queryTimer, toastTimer, pendingState, nextFocus;
+history.scrollRestoration = 'manual';
+
+function render() {
+  clearTimeout(queryTimer);
+  const oldView = route?.view;
   parseRoute();
-  if (route.view==='home' && (previousView!=='home' || !featured)) {
+  if (pendingState) {
+    history.replaceState(pendingState,'');
+    pendingState = null;
+  }
+  visibleLimit = history.state?.limit || 24;
+  if (route.view==='home' && (oldView!=='home' || !featured)) {
     featured = selectIllustration(archive.stories, featured?.key);
   }
-  const content = route.view==='home'?home():route.view==='catalog'||route.view==='saved'?catalog(route.view==='saved'):route.view==='arcs'?arcs():route.view==='read'?reader():route.view==='about'?about():`<section class="empty-state"><h1>404</h1><a href="${href()}">${t('homeLink')}</a></section>`;
+  const story = route.view==='read' && getStory(route.id);
+  const views = {home, catalog:()=>catalog(false), saved:()=>catalog(true), arcs, read:reader, about};
+  const content = Object.hasOwn(views,route.view) ? views[route.view]() :
+    `<section class="empty-state"><h1>404</h1><a href="${href()}">${t('homeLink')}</a></section>`;
   $('#app').innerHTML = shell(content);
-  document.documentElement.lang = lang;
-  document.title = (route.view==='read' ? titleOf(archive.stories.find(s=>s.id===route.id)||{title:{ru:'404',en:'404'}}) : route.view==='home'?t('title'):t(route.view)) + ' · SadRobo';
+  $('.skip-link').textContent = lang==='ru'?'Перейти к содержимому':'Skip to content';
+  document.title = (story ? titleOf(story) : route.view==='home'?t('title'):t(route.view)||'404') + ' — SadRobo';
   renderResults();
-  if (scroll) {
-    window.scrollTo({top:0,behavior:'instant'});
-    if (route.view==='read' && lastRead?.id===route.id) requestAnimationFrame(()=>window.scrollTo({top:lastRead.scroll||0,behavior:'instant'}));
+  if (story && (story.id!==lastRead?.id || history.state?.restart)) {
+    lastRead = {id:story.id, scroll:history.state?.restart ? 0 : history.state?.readingTop || 0, progress:0};
+    history.replaceState({...history.state,restart:false},'');
   }
-  if (route.view==='read' && archive.stories.some(s=>s.id===route.id)) {
-    if (lastRead?.id!==route.id) lastRead = {id:route.id,scroll:0,progress:0};
+  if (story) {
+    lastRead.arc = story.arcs.includes(route.params.get('arc')) ? route.params.get('arc') : '';
     writeStore('progress',lastRead);
   }
+  const focus = nextFocus || history.state?.item && `#item-${history.state.item} a`;
+  nextFocus = null;
+  const target = focus && ($(focus) || $('.result h2 a') || $('.empty-state h2')) || $('#main');
+  const top = story ? lastRead.scroll || 0 : history.state?.top || 0;
+  window.scrollTo(0,top);
+  target.focus({preventScroll:true});
+  if (target!==$('#main') && (target.getBoundingClientRect().bottom>innerHeight || target.getBoundingClientRect().top<0)) {
+    target.scrollIntoView({block:'center'});
+  }
+  if (story) {
+    const current = route;
+    document.fonts.ready.then(()=>{
+      if (current!==route) return;
+      trackPosition(true);
+    });
+  }
+}
+function trackPosition(flush=false) {
+  const bar = $('#reading-progress');
+  if (!bar || lastRead?.id!==route.id) return;
+  const total = document.documentElement.scrollHeight-innerHeight;
+  const progress = total>0?Math.min(100,Math.round(scrollY/total*100)):100;
+  bar.style.width = progress+'%';
+  lastRead = {...lastRead,scroll:Math.max(0,scrollY),progress};
+  if (flush || Date.now()-lastScroll>350) {
+    writeStore('progress',lastRead);
+    lastScroll = Date.now();
+  }
+}
+function notify(text) {
+  clearTimeout(toastTimer);
+  $('#toast').textContent = text;
+  $('#toast').classList.add('visible');
+  toastTimer = setTimeout(()=>$('#toast')?.classList.remove('visible'),2500);
+}
+function setMenu(open) {
+  const toggle = $('.mobile-menu');
+  toggle.setAttribute('aria-expanded',String(open));
+  toggle.setAttribute('aria-label',t(open?'close':'menu'));
+  toggle.innerHTML = icon(open?'close':'menu');
+  $('#navigation').classList.toggle('is-open',open);
+}
+function filterQuery({refresh=true} = {}) {
+  clearTimeout(queryTimer);
+  const params = route.params;
+  const q = $('#catalog-query').value;
+  if ((params.get('q') || '') === q) return;
+  if (q.trim()) params.set('q',q);
+  else params.delete('q');
+  visibleLimit = 24;
+  history.replaceState(null,'',href(route.view,Object.fromEntries(params)));
+  if (refresh) renderResults();
+}
+function toggleBookmark(button) {
+  const id = button.dataset.id;
+  const story = getStory(id);
+  saved.has(id)?saved.delete(id):saved.add(id);
+  writeStore('saved',[...saved]);
+  $('#saved-count').textContent = saved.size||'';
+  if (route.view==='saved') {
+    const index = [...document.querySelectorAll('.result .bookmark')].indexOf(button);
+    renderResults();
+    const remaining = document.querySelectorAll('.result .bookmark');
+    (remaining[index] || remaining[remaining.length-1] || $('.empty-state h2')).focus();
+  } else {
+    for (const mark of document.querySelectorAll(`.bookmark[data-id="${id}"]`)) mark.outerHTML = bookmarkButton(story);
+    $(`.bookmark[data-id="${id}"]`).focus({preventScroll:true});
+  }
+}
+function randomStory() {
+  const current = route.view==='read' && getStory(route.id);
+  const arc = current && current.arcs.includes(route.params.get('arc')) ? route.params.get('arc') : '';
+  const choices = filterStories(archive.stories,arc?{arc}:{kind:current?.kind||'dialogue'}).filter(s=>s.id!==route.id);
+  if (!choices.length) return;
+  if (current) {
+    history.replaceState({...history.state,readingTop:scrollY},'');
+    pendingState = {from:history.state?.from};
+  }
+  location.hash = linkToStory(choices[Math.floor(Math.random()*choices.length)],arc);
+}
+function changeLanguage(code) {
+  if (lang===code) return;
+  if ($('#catalog-query')) filterQuery({refresh:false});
+  trackPosition(true);
+  nextFocus = `[data-lang="${code}"]`;
+  pendingState = {...history.state,limit:visibleLimit,top:scrollY};
+  location.hash = href(route.view==='read'?'read/'+route.id:route.view,{...Object.fromEntries(route.params),lang:code});
+}
+function changeTheme() {
+  const theme = activeTheme()==='dark'?'light':'dark';
+  document.documentElement.dataset.theme = theme;
+  try {localStorage.setItem('sadrobo-theme',theme);}catch{}
+  $('meta[name="theme-color"]').content = getComputedStyle(document.documentElement).getPropertyValue('--paper').trim();
+  if ($('.cover-art')) $('.cover-art').src = theme==='dark'?'./cover-night.webp':'./cover.webp';
+  $('[data-action="theme"]').outerHTML = themeSwitch();
+  $('[data-action="theme"]').focus({preventScroll:true});
+}
+function changeFont(increase) {
+  fontSize = Math.min(26,Math.max(16,fontSize+(increase?2:-2)));
+  writeStore('font',fontSize);
+  $('.story-body').style.setProperty('--reading-size',fontSize/16+'rem');
+  $('[data-action="font-down"]').setAttribute('aria-disabled',fontSize===16);
+  $('[data-action="font-up"]').setAttribute('aria-disabled',fontSize===26);
+  trackPosition(true);
 }
 
-function setFilter(key,value) {
-  const p = Object.fromEntries(route.params);
-  p[key] = value;
-  location.hash = href(route.view,p);
-}
-let queryTimer;
-document.addEventListener('input', event => {
+document.addEventListener('input',event=>{
   if (event.target.id!=='catalog-query') return;
   clearTimeout(queryTimer);
-  const query = event.target.value;
-  queryTimer = setTimeout(()=>{
-    route.params.set('q',query);
-    const p = Object.fromEntries(route.params);
-    history.replaceState(null,'',href(route.view,p));
-    visibleLimit=24;
-    renderResults();
-  },180);
+  queryTimer = setTimeout(filterQuery,150);
 });
-document.addEventListener('change',event=>{ if(event.target.dataset.filter)setFilter(event.target.dataset.filter,event.target.value); });
+document.addEventListener('change',event=>{
+  const key = event.target.dataset.filter;
+  if (!key) return;
+  filterQuery();
+  nextFocus = `[data-filter="${key}"]`;
+  location.hash = href(route.view,{...Object.fromEntries(route.params),[key]:event.target.value});
+});
 document.addEventListener('submit',event=>{
-  if(event.target.dataset.form!=='search')return;
+  if (!event.target.matches('.search-field')) return;
   event.preventDefault();
-  clearTimeout(queryTimer);
-  const query = new FormData(event.target).get('q').trim();
-  if(route.view==='catalog'||route.view==='saved') {route.params.set('q',query);history.replaceState(null,'',href(route.view,Object.fromEntries(route.params)));renderResults();}
-  else location.hash=href('catalog',{q:query});
+  filterQuery();
+});
+document.addEventListener('focusin',event=>{
+  if ($('#navigation.is-open') && !event.target.closest('#navigation, .mobile-menu')) setMenu(false);
 });
 document.addEventListener('click',async event=>{
-  if (event.target.closest('.skip-link')) { event.preventDefault(); $('#main')?.focus(); $('#main')?.scrollIntoView(); return; }
-  const tag = event.target.closest('[data-tag]');
-  if(tag){setFilter('tag',tag.dataset.tag);return;}
+  if (event.target.matches('dialog')) {
+    const box = event.target.getBoundingClientRect();
+    if (event.clientY<box.top || event.clientY>box.bottom ||
+        event.clientX<box.left || event.clientX>box.right) event.target.close();
+    return;
+  }
+  if ($('#navigation.is-open') && !event.target.closest('.mobile-menu')) setMenu(false);
+  const link = event.target.closest('a');
+  if (link) {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || link.target) return;
+    if (link.matches('.skip-link')) {
+      event.preventDefault();
+      $('#main')?.focus();
+      $('#main')?.scrollIntoView();
+      return;
+    }
+    if (link.hasAttribute('data-search')) {
+      if (route.view==='catalog') {
+        event.preventDefault();
+        $('#catalog-query').focus();
+        $('#catalog-query').scrollIntoView({block:'center'});
+        return;
+      }
+      nextFocus = '#catalog-query';
+    }
+    if (link.hash.startsWith('#/read/')) {
+      if (route.view==='catalog' || route.view==='saved') {
+        filterQuery({refresh:false});
+        const from = {view:route.view,params:Object.fromEntries(route.params),limit:visibleLimit,top:scrollY,
+          item:link.closest('.story-card').id.slice(5)};
+        history.replaceState(from,'');
+        pendingState = {from};
+      } else if (route.view==='read') {
+        history.replaceState({...history.state,readingTop:scrollY},'');
+        pendingState = {from:history.state?.from};
+      } else if (link.hasAttribute('data-restart')) pendingState = {restart:true};
+    }
+    if (link.hasAttribute('data-return') && history.state?.from) pendingState = history.state.from;
+    trackPosition(true);
+    return;
+  }
   const button = event.target.closest('[data-action]');
-  if(!button)return;
-  const action = button.dataset.action;
-  if(action==='menu') {const opened=$('#sidebar').classList.toggle('is-open');button.setAttribute('aria-expanded',String(opened));}
-  if(action==='language') {const p=Object.fromEntries(route.params);p.lang=button.dataset.lang;location.hash=href(route.view==='read'?'read/'+route.id:route.view,p);}
-  if(action==='theme') {
-    const current=document.documentElement.dataset.theme|| (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
-    const theme=current==='dark'?'light':'dark';document.documentElement.dataset.theme=theme;
-    try {localStorage.setItem('sadrobo-theme',theme);}catch{}
-    button.setAttribute('aria-label',t(theme==='dark'?'light':'dark'));
+  if (!button) return;
+  switch (button.dataset.action) {
+    case 'menu': setMenu(button.getAttribute('aria-expanded')!=='true'); break;
+    case 'language': changeLanguage(button.dataset.lang); break;
+    case 'theme': changeTheme(); break;
+    case 'bookmark': toggleBookmark(button); break;
+    case 'shuffle-picture':
+      featured = selectIllustration(archive.stories,featured.key);
+      $('.encounter').innerHTML = encounter();
+      $('[data-action="shuffle-picture"]').focus({preventScroll:true});
+      break;
+    case 'random': randomStory(); break;
+    case 'more': {
+      const firstAdded = visibleLimit;
+      visibleLimit += 24;
+      history.replaceState({...history.state,limit:visibleLimit},'');
+      renderResults();
+      document.querySelectorAll('.result h2 a')[firstAdded]?.focus();
+      break;
+    }
+    case 'font-up': changeFont(true); break;
+    case 'font-down': changeFont(false); break;
+    case 'zoom': {
+      const dialog = $('dialog');
+      dialog.querySelector('[data-action="magnify"]').setAttribute('aria-pressed','false');
+      dialog.querySelector('.picture-viewport img').removeAttribute('style');
+      dialog.showModal();
+      break;
+    }
+    case 'magnify': {
+      const viewport = $('.picture-viewport');
+      const image = viewport.querySelector('img');
+      const enlarge = button.getAttribute('aria-pressed')==='false';
+      const width = image.clientWidth;
+      button.setAttribute('aria-pressed',String(enlarge));
+      image.style.width = enlarge ? width*2+'px' : '';
+      viewport.scrollLeft = (viewport.scrollWidth-viewport.clientWidth)/2;
+      viewport.scrollTop = (viewport.scrollHeight-viewport.clientHeight)/2;
+      break;
+    }
+    case 'close': $('dialog').close(); break;
+    case 'retry': load(); break;
+    case 'copy':
+      try {await navigator.clipboard.writeText(location.href);notify(t('copied'));}
+      catch {window.prompt(t('copy'),location.href);}
+      break;
   }
-  if(action==='bookmark') {
-    const id=button.dataset.id;saved.has(id)?saved.delete(id):saved.add(id);writeStore('saved',[...saved]);
-    if(route.view==='saved')renderResults();
-    else {button.classList.toggle('is-saved',saved.has(id));button.setAttribute('aria-pressed',String(saved.has(id)));button.setAttribute('aria-label',t(saved.has(id)?'bookmarked':'bookmark'));if(button.querySelector('span'))button.querySelector('span').textContent=t(saved.has(id)?'bookmarked':'bookmark');}
-    $('#saved-count').textContent=saved.size||'';
-  }
-  if(action==='shuffle-picture'){featured=selectIllustration(archive.stories,featured?.key);render({scroll:false});$('[data-action=\"shuffle-picture\"]')?.focus({preventScroll:true});}
-  if(action==='random'){const candidates=filterStories(archive.stories,button.dataset.arc?{arc:button.dataset.arc}:{kind:'dialogue'});const choices=candidates.length?candidates:archive.stories.filter(s=>s.kind==='dialogue');location.hash=linkToStory(choices[Math.floor(Math.random()*choices.length)],button.dataset.arc||'');}
-  if(action==='more'){visibleLimit+=24;renderResults();}
-  if(action==='font-up'||action==='font-down'){fontSize=Math.min(26,Math.max(16,fontSize+(action==='font-up'?2:-2)));writeStore('font',fontSize);$('.story-body')?.style.setProperty('--reading-size',fontSize+'px');}
-  if(action==='copy') {try {await navigator.clipboard.writeText(location.href);$('#toast').textContent=t('copied');$('#toast').classList.add('visible');setTimeout(()=>$('#toast')?.classList.remove('visible'),2500);}catch {button.textContent=location.href;}}
 });
-document.addEventListener('keydown',event=>{if(event.key==='Escape'){$('#sidebar')?.classList.remove('is-open');$('.mobile-menu')?.setAttribute('aria-expanded','false');}});
-window.addEventListener('hashchange',()=>{clearTimeout(queryTimer);visibleLimit=24;render();});
-window.addEventListener('scroll',()=>{
-  if(route?.view!=='read')return;
-  const total=document.documentElement.scrollHeight-innerHeight;
-  const progress=total>0?Math.min(100,Math.round(scrollY/total*100)):100;
-  $('#reading-progress')?.style.setProperty('width',progress+'%');
-  if(Date.now()-lastScroll>350){lastRead={id:route.id,scroll:scrollY,progress};writeStore('progress',lastRead);lastScroll=Date.now();}
-},{passive:true});
+document.addEventListener('keydown',event=>{
+  if ($('dialog[open]')) return;
+  if ($('#navigation.is-open')) {
+    if (event.key==='Escape') {setMenu(false);$('.mobile-menu').focus();}
+    return;
+  }
+  if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.defaultPrevented || event.repeat) return;
+  if (event.target.matches('input,select,textarea,[contenteditable]')) return;
+  if (event.key==='ArrowRight') $('.before a.next')?.click();
+  if (event.key==='ArrowLeft') $('.before a.previous')?.click();
+});
+window.addEventListener('hashchange',()=>{if (archive) render();});
+window.addEventListener('scroll',()=>trackPosition(),{passive:true});
+window.addEventListener('pagehide',()=>trackPosition(true));
+window.addEventListener('scrollend',()=>trackPosition(true));
 
-try {
-  const response=await fetch(new URL('./archive.json',import.meta.url));
-  if(!response.ok)throw new Error('Archive HTTP '+response.status);
-  archive=await response.json();
-  for(const id of saved)if(!archive.stories.some(s=>s.id===id))saved.delete(id);
-  render();
-} catch(error) {
-  $('#app').innerHTML='<main class="empty-state"><h1>Не удалось открыть архив / Could not open the archive</h1><p>Попробуйте обновить страницу. / Try reloading the page.</p><a href="https://github.com/drevendev/SadRobo">GitHub ↗</a></main>';
-  console.error(error);
+async function load() {
+  parseRoute();
+  $('meta[name="theme-color"]').content = getComputedStyle(document.documentElement).getPropertyValue('--paper').trim();
+  if ($('[data-action="retry"]')) $('[data-action="retry"]').disabled = true;
+  try {
+    const response = await fetch(new URL('./archive.json',import.meta.url));
+    if (!response.ok) throw new Error('Archive HTTP '+response.status);
+    archive = await response.json();
+    for (const id of saved) if (!getStory(id)) saved.delete(id);
+    render();
+  } catch (error) {
+    archive = null;
+    $('#app').innerHTML = `<main id="main" class="empty-state">${robotMark}<h1>${t('loadError')}</h1>
+      <button class="button primary" data-action="retry">${t('retry')}</button><a href="https://github.com/drevendev/SadRobo">GitHub</a></main>`;
+    $('[data-action="retry"]').focus();
+    console.error(error);
+  }
 }
+load();

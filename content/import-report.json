@@ -1,7 +1,7 @@
 {
   "prozaWorks": 244,
-  "telegramMessages": 55,
-  "uniqueWorks": 325,
+  "telegramMessages": 58,
+  "uniqueWorks": 328,
   "excluded": [
     {
       "source": "https://t.me/sadrobo/1",
@@ -27,23 +27,27 @@
   "duplicatePolicy": "Reviewed body matching; stable IDs retained. Four collected Martin monologues restored as four original VK posts.",
   "vk": {
     "status": "imported",
-    "posts": 322,
-    "reportedPosts": 322,
-    "photos": 317,
-    "downloadedPhotos": 253,
+    "posts": 325,
+    "reportedPosts": 325,
+    "photos": 320,
+    "downloadedPhotos": 256,
     "missingPhotos": 64,
-    "exportUpdatedAt": "2026-10-25T08:46:55.629355+00:00",
+    "exportUpdatedAt": "2026-12-31T07:40:06.487119+00:00",
     "scan": {
-      "seen_posts": 322,
-      "reported_count": 322,
-      "offset": 322
+      "mode": "incremental",
+      "source": "https://vk.ru/wall-62019209",
+      "seen_posts": 10,
+      "reported_count": 325,
+      "previous_posts": 322,
+      "added_posts": 3
     },
     "errorCounts": {
-      "HTTP 404; export can be resumed.": 62,
-      "HTTP 403; export can be resumed.": 2
+      "HTTP 404; export can be resumed.": 60,
+      "HTTP 500; export can be resumed.": 1,
+      "HTTP 403; export can be resumed.": 3
     },
     "firstDate": "2013-11-28",
-    "lastDate": "2026-07-20"
+    "lastDate": "2026-12-30"
   },
   "limitations": [
     "Missing VK photo downloads are listed individually in vk-missing-photos.json.",

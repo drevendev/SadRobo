@@ -353,7 +353,7 @@
   {
     "photoId": "-62019209_456239024",
     "url": "https://vk.com/photo-62019209_456239024",
-    "error": "HTTP 404; export can be resumed.",
+    "error": "HTTP 500; export can be resumed.",
     "works": [
       {
         "id": "proza-2024-02-06-1036",
@@ -769,7 +769,7 @@
   {
     "photoId": "-62019209_361593219",
     "url": "https://vk.com/photo-62019209_361593219",
-    "error": "HTTP 404; export can be resumed.",
+    "error": "HTTP 403; export can be resumed.",
     "works": [
       {
         "id": "proza-2021-08-23-521",
