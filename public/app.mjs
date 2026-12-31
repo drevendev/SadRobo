@@ -1,6 +1,9 @@
 import { filterStories, excerpt, displayTitle } from './search.mjs';
 import { selectIllustration } from './featured.mjs';
 import { createStoryLookup, readerHash } from './links.mjs';
+import { initComments, bindComments, syncCommentTheme } from './comments.mjs';
+
+initComments();
 
 const $ = (selector) => document.querySelector(selector);
 const escape = (value) => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -84,6 +87,8 @@ const icons = {
   menu:'<path d="M3 6h18M3 12h18M3 18h18"/>', close:'<path d="M5 5l14 14m0-14L5 19"/>',
   first:'<path d="M6 5v14m11-14-7 7 7 7"/>', last:'<path d="M18 5v14M7 5l7 7-7 7"/>',
   link:'<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2m3 4a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"/>',
+  comments:'<path d="M8 18H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-6l-5 4zM7 9h10M7 13h6"/>',
+  down:'<path d="m6 9 6 6 6-6"/>',
   zoom:'<circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5m-10.5-13v5m-2.5-2.5h5"/>'
 };
 const icon = name => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
@@ -332,6 +337,21 @@ function sources(story) {
     <a href="${href('about')}">${lang==='ru'?'Об авторстве и лицензиях':'Credits and licensing'}</a>
   </aside>`;
 }
+function comments() {
+  const ru = lang === 'ru';
+  return `<details class="comments">
+    <summary>${icon('comments')}<span>${ru?'Комментарии':'Comments'}</span><small>GitHub</small>${icon('down')}</summary>
+    <div class="comments-content">
+      <p>${ru?'Комментарии видны всем. Чтобы написать, войдите через GitHub.':'Everyone can read comments. Sign in with GitHub to post.'}</p>
+      <p role="status">${ru?'Загружаем обсуждение…':'Loading discussion…'}</p>
+      <div class="comments-error" hidden>
+        <p>${ru?'Не удалось загрузить комментарии.':'Comments could not be loaded.'}</p>
+        <button class="text-link">${t('retry')}</button>
+        <a href="https://github.com/drevendev/SadRobo/discussions" target="_blank" rel="noopener noreferrer">GitHub Discussions ↗</a>
+      </div>
+    </div>
+  </details>`;
+}
 function readingSequence(story) {
   const arc = story.arcs.find(id=>id===route.params.get('arc')) || '';
   return {arc, list:arc ? archive.stories.filter(s => s.arcs.includes(arc)) : archive.stories};
@@ -381,6 +401,7 @@ function reader() {
       </aside>`:''}
       <div class="tags">${tagLinks(story)}</div>
       ${sequenceControls(list,index,arc,'after')}
+      ${comments()}
       ${sources(story)}
     </article>
     <div id="reading-progress" aria-hidden="true"></div>
@@ -394,6 +415,8 @@ function about() {
     <h2>${ru?'Робот и его мир':'The robot and his world'}</h2>
     <p>${ru?'Робот скитается по миру в поисках ответа на неизвестный вопрос. Он встречает людей, идеи, вещи и других роботов. Ему грустно.':'The robot wanders the world in search of an answer to an unknown question. He meets people, ideas, things and other robots. He is sad.'}</p>
     <p>${ru?'«Робот, которому грустно» создан в соавторстве':'The Robot Who Is Sad was created jointly by'} ${authorLinks()}. ${ru?'Здесь можно читать по порядку, искать сразу на двух языках и собирать собственные закладки.':'Read in order, search both languages and collect your own bookmarks.'}</p>
+    <h2>${ru?'Комментарии':'Comments'}</h2>
+    <p>${ru?'У каждой записи своё обсуждение, общее для двух языков. Когда вы раскрываете комментарии, читалка подключает':'Each work has a discussion shared by both languages. Opening the comments loads'} <a href="https://giscus.app/">Giscus</a>. ${ru?'Читать можно без входа. Для публикации нужно войти через GitHub. Комментарии открыты всем в':'Anyone can read the thread. Sign in with GitHub to post. Comments are public in'} <a href="https://github.com/drevendev/SadRobo/discussions">GitHub Discussions</a>.</p>
     <h2>${ru?'Источники и полнота':'Sources and coverage'}</h2>
     <p>${ru?'Первоисточник проекта — ВКонтакте. Telegram, Проза.ру и Tumblr — зеркала. При восстановлении тексты, иллюстрации и первоначальная хронология сверяются с VK.':'VK is the project’s primary source. Telegram, Proza.ru and Tumblr are mirrors. Restored texts, illustrations and original publication order are checked against VK.'}</p>
     <ul>
@@ -419,11 +442,14 @@ function about() {
     <h2>${ru?'Скачать и продолжить':'Download and contribute'}</h2><div class="download-links"><a href="./downloads/stories.json" download>JSON RU + EN ↓</a><a href="https://github.com/drevendev/SadRobo/tree/master/content">${ru?'Исходный архив':'Source archive'}</a><a href="./downloads/ATTRIBUTION.md">${ru?'Атрибуция':'Attribution'} ↓</a><a href="https://github.com/drevendev/SadRobo/issues">${ru?'Исправить или дополнить':'Corrections & additions'}</a></div><p class="muted">${ru?'Закладки, тема, размер текста и место чтения хранятся локально в браузере. Аналитики и внешних шрифтов нет.':'Bookmarks, theme, text size and reading position stay in your browser. No analytics or external fonts.'}</p><p class="eyebrow">${t('updated')} ${dateOf(archive.meta.updated)}</p></div></section>`;
 }
 
-let queryTimer, toastTimer, pendingState, nextFocus;
+let queryTimer, toastTimer, pendingState, nextFocus, unbindComments;
 history.scrollRestoration = 'manual';
 
 function render() {
   clearTimeout(queryTimer);
+  unbindComments?.();
+  unbindComments = null;
+  const openThread = $('.comments[open]') && route.id;
   const oldView = route?.view;
   parseRoute();
   if (pendingState) {
@@ -449,6 +475,8 @@ function render() {
   if (story) {
     lastRead.arc = story.arcs.includes(route.params.get('arc')) ? route.params.get('arc') : '';
     writeStore('progress',lastRead);
+    const show = route.params.get('comments') === '1' || openThread === story.id;
+    unbindComments = bindComments($('.comments'), story, lang, linkToStory(story,lastRead.arc), show);
   }
   const returnItem = getStory(history.state?.item);
   const focus = nextFocus || returnItem && `#item-${returnItem.id} a`;
@@ -464,6 +492,7 @@ function render() {
     const current = route;
     document.fonts.ready.then(()=>{
       if (current!==route) return;
+      if (route.params.get('comments') === '1') $('.comments').scrollIntoView();
       trackPosition(true);
     });
   }
@@ -544,6 +573,7 @@ function changeLanguage(code) {
 function changeTheme() {
   const theme = activeTheme()==='dark'?'light':'dark';
   document.documentElement.dataset.theme = theme;
+  syncCommentTheme();
   try {localStorage.setItem('sadrobo-theme',theme);}catch{}
   $('meta[name="theme-color"]').content = getComputedStyle(document.documentElement).getPropertyValue('--paper').trim();
   if ($('.cover-art')) $('.cover-art').src = theme==='dark'?'./cover-night.webp':'./cover.webp';

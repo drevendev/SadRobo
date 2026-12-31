@@ -21,7 +21,7 @@ await writeFile(path.join(root, 'dist', archiveFile), serialized);
 // mixing an old application/stylesheet with an updated archive on GitHub Pages.
 let app = (await readFile(path.join(root, 'public/app.mjs'), 'utf8'))
   .replace('./archive.json', './' + archiveFile);
-for (const name of ['search', 'featured', 'links']) {
+for (const name of ['search', 'featured', 'links', 'comments']) {
   const source = await readFile(path.join(root, 'public', name + '.mjs'), 'utf8');
   const file = `${name}-${fingerprint(source)}.mjs`;
   await writeFile(path.join(root, 'dist', file), source);
