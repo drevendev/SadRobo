@@ -1,7 +1,7 @@
 import { filterStories, excerpt, displayTitle } from './search.mjs';
 import { selectIllustration } from './featured.mjs';
 import { createStoryLookup, readerHash } from './links.mjs';
-import { initComments, bindComments, syncCommentTheme } from './comments.mjs';
+import { initComments, bindComments, syncCommentTheme, commentsHash } from './comments.mjs';
 
 initComments();
 
@@ -158,16 +158,60 @@ function shell(content) {
 function sectionHeading(title, url, link) {
   return `<div class="section-heading"><h2>${title}</h2><a class="text-link" href="${url}">${link}${icon('arrow')}</a></div>`;
 }
+
+// One small same-origin snapshot serves the entire catalogue. A newly posted
+// comment can reach this tab through the widget before Pages republishes it.
+let counts = new Map(), nextCountRefresh = 0;
+const liveCounts = new Map();
+const countOf = id => liveCounts.get(id)?.count ?? counts.get(id) ?? 0;
+
+function countLink(id, url) {
+  const count = countOf(id);
+  if (!count) return '';
+  const title = lang === 'ru' ? 'Комментарии и ответы' : 'Comments and replies';
+  return `<a class="comment-count" href="${escape(commentsHash(url))}" aria-label="${title} · ${count} · ${id}" title="${title}">${icon('comments')}${count}</a>`;
+}
+
+function countSlot(story, url) {
+  return `<span class="count-slot" data-count-for="${story.id}" data-url="${escape(url)}">${countLink(story.id,url)}</span>`;
+}
+
+function refreshBadges() {
+  for (const slot of document.querySelectorAll('[data-count-for]')) {
+    const {countFor, url} = slot.dataset;
+    if (Number(slot.textContent) !== countOf(countFor)) slot.innerHTML = countLink(countFor,url);
+  }
+  const total = $('.thread-total');
+  if (total) total.textContent = countOf(route.id) || '';
+}
+
+async function refreshCounts() {
+  const now = Date.now();
+  if (now < nextCountRefresh) return;
+  nextCountRefresh = now + 60000;
+  try {
+    const response = await fetch(new URL('./comment-counts.json',import.meta.url), {cache:'no-cache'});
+    if (!response.ok) return;
+    const snapshot = await response.json();
+    counts = new Map(Object.entries(snapshot).filter(([,n])=>Number.isSafeInteger(n) && n > 0));
+    for (const [id,entry] of liveCounts) {
+      if (entry.until <= now || entry.count === counts.get(id)) liveCounts.delete(id);
+    }
+    refreshBadges();
+  } catch { /* The archive and the reader work offline without counts. */ }
+}
+
 function card(story, {arc, recent = false} = {}) {
   const image = story.images[0];
   const query = route.params.get('q') || '';
   const text = excerpt(story, lang, query);
   const title = recent ? 'h3' : 'h2';
+  const url = linkToStory(story,arc);
   return `<article class="story-card ${recent?'new-story':'result'}" id="item-${story.id}">
     ${image?`<img class="card-art${image.width>image.height?' landscape':''}" src="./${escape(image.path)}" alt="" loading="lazy" width="${image.width}" height="${image.height}">`:''}
     <div class="card-copy">
-      <div class="metadata"><span>${story.id}</span>${time(story)}${story.kind!=='dialogue'?`<span>${workKind(story)}</span>`:''}</div>
-      <${title}><a href="${linkToStory(story,arc)}">${escape(shortTitle(story))}</a></${title}>
+      <div class="metadata"><span>${story.id}</span>${time(story)}${story.kind!=='dialogue'?`<span>${workKind(story)}</span>`:''}${countSlot(story,url)}</div>
+      <${title}><a href="${url}">${escape(shortTitle(story))}</a></${title}>
       ${recent ? '' : `${text?`<p>${escape(text)}</p>`:''}<div class="tags">${tagLinks(story)}</div>`}
     </div>${bookmarkButton(story)}
   </article>`;
@@ -185,7 +229,7 @@ function encounter() {
   const url = linkToStory(story);
   return `<a href="${url}" class="featured-image-link" data-feature-id="${story.id}" aria-label="${t('read')} — ${escape(titleOf(story))}">
     <img src="./${escape(image.path)}" width="${image.width}" height="${image.height}" alt="" loading="lazy"></a>
-    <div class="encounter-copy"><div class="eyebrow">${t('chance')} · ${story.id}</div>
+    <div class="encounter-copy"><div class="eyebrow">${t('chance')} · ${story.id}${countSlot(story,url)}</div>
     <h2><a href="${url}">${escape(shortTitle(story))}</a></h2>
     <p>${escape(excerpt(story,lang))}</p>
     <div class="actions"><a class="text-link" href="${url}">${t('read')}${icon('arrow')}</a>
@@ -337,12 +381,12 @@ function sources(story) {
     <a href="${href('about')}">${lang==='ru'?'Об авторстве и лицензиях':'Credits and licensing'}</a>
   </aside>`;
 }
-function comments() {
+function comments(story) {
   const ru = lang === 'ru';
   return `<details class="comments">
-    <summary>${icon('comments')}<span>${ru?'Комментарии':'Comments'}</span><small>GitHub</small>${icon('down')}</summary>
+    <summary>${icon('comments')}<span>${ru?'Комментарии и реакции':'Comments and reactions'}</span><b class="thread-total">${countOf(story.id)||''}</b><small>GitHub</small>${icon('down')}</summary>
     <div class="comments-content">
-      <p>${ru?'Комментарии видны всем. Чтобы написать, войдите через GitHub.':'Everyone can read comments. Sign in with GitHub to post.'}</p>
+      <p>${ru?'Комментарии видны всем. Чтобы ответить или поставить лайк, войдите через GitHub. Нажмите на смайлик, чтобы выбрать реакцию.':'Everyone can read comments. Sign in with GitHub to post or react. Use the smiley button to choose a reaction.'}</p>
       <p role="status">${ru?'Загружаем обсуждение…':'Loading discussion…'}</p>
       <div class="comments-error" hidden>
         <p>${ru?'Не удалось загрузить комментарии.':'Comments could not be loaded.'}</p>
@@ -401,7 +445,7 @@ function reader() {
       </aside>`:''}
       <div class="tags">${tagLinks(story)}</div>
       ${sequenceControls(list,index,arc,'after')}
-      ${comments()}
+      ${comments(story)}
       ${sources(story)}
     </article>
     <div id="reading-progress" aria-hidden="true"></div>
@@ -416,7 +460,7 @@ function about() {
     <p>${ru?'Робот скитается по миру в поисках ответа на неизвестный вопрос. Он встречает людей, идеи, вещи и других роботов. Ему грустно.':'The robot wanders the world in search of an answer to an unknown question. He meets people, ideas, things and other robots. He is sad.'}</p>
     <p>${ru?'«Робот, которому грустно» создан в соавторстве':'The Robot Who Is Sad was created jointly by'} ${authorLinks()}. ${ru?'Здесь можно читать по порядку, искать сразу на двух языках и собирать собственные закладки.':'Read in order, search both languages and collect your own bookmarks.'}</p>
     <h2>${ru?'Комментарии':'Comments'}</h2>
-    <p>${ru?'У каждой записи своё обсуждение, общее для двух языков. Когда вы раскрываете комментарии, читалка подключает':'Each work has a discussion shared by both languages. Opening the comments loads'} <a href="https://giscus.app/">Giscus</a>. ${ru?'Читать можно без входа. Для публикации нужно войти через GitHub. Комментарии открыты всем в':'Anyone can read the thread. Sign in with GitHub to post. Comments are public in'} <a href="https://github.com/drevendev/SadRobo/discussions">GitHub Discussions</a>.</p>
+    <p>${ru?'У каждой записи своё обсуждение, общее для двух языков. Число рядом со значком на карточке учитывает комментарии и ответы. Нажмите на него, чтобы открыть обсуждение через':'Each work has a discussion shared by both languages. The number on the card counts comments and replies. Select it to open the discussion via'} <a href="https://giscus.app/">Giscus</a>. ${ru?'Читать можно без входа. Для комментариев и реакций нужно войти через GitHub. Обсуждения открыты всем в':'Anyone can read the thread. Sign in with GitHub to post or react. Discussions are public in'} <a href="https://github.com/drevendev/SadRobo/discussions">GitHub Discussions</a>.</p>
     <h2>${ru?'Источники и полнота':'Sources and coverage'}</h2>
     <p>${ru?'Первоисточник проекта — ВКонтакте. Telegram, Проза.ру и Tumblr — зеркала. При восстановлении тексты, иллюстрации и первоначальная хронология сверяются с VK.':'VK is the project’s primary source. Telegram, Proza.ru and Tumblr are mirrors. Restored texts, illustrations and original publication order are checked against VK.'}</p>
     <ul>
@@ -468,6 +512,7 @@ function render() {
   $('.skip-link').textContent = lang==='ru'?'Перейти к содержимому':'Skip to content';
   document.title = (story ? story.id + ' · ' + titleOf(story) : route.view==='home'?t('title'):t(route.view)||'404') + ' — SadRobo';
   renderResults();
+  refreshCounts();
   if (story && (story.id!==lastRead?.id || history.state?.restart)) {
     lastRead = {id:story.id, scroll:history.state?.restart ? 0 : history.state?.readingTop || 0, progress:0};
     history.replaceState({...history.state,restart:false},'');
@@ -476,10 +521,13 @@ function render() {
     lastRead.arc = story.arcs.includes(route.params.get('arc')) ? route.params.get('arc') : '';
     writeStore('progress',lastRead);
     const show = route.params.get('comments') === '1' || openThread === story.id;
-    unbindComments = bindComments($('.comments'), story, lang, linkToStory(story,lastRead.arc), show);
+    unbindComments = bindComments($('.comments'), story, lang, linkToStory(story,lastRead.arc), show, count => {
+      liveCounts.set(story.id,{count,until:Date.now()+120000});
+      refreshBadges();
+    });
   }
   const returnItem = getStory(history.state?.item);
-  const focus = nextFocus || returnItem && `#item-${returnItem.id} a`;
+  const focus = nextFocus || returnItem && `#item-${returnItem.id} ${history.state?.comments?'.comment-count':'h2 a'}`;
   nextFocus = null;
   const target = focus && ($(focus) || $('.result h2 a') || $('.empty-state h2')) || $('#main');
   const top = story ? lastRead.scroll || 0 : history.state?.top || 0;
@@ -639,7 +687,7 @@ document.addEventListener('click',async event=>{
       if (route.view==='catalog' || route.view==='saved') {
         filterQuery({refresh:false});
         const from = {view:route.view,params:Object.fromEntries(route.params),limit:visibleLimit,top:scrollY,
-          item:link.closest('.story-card').id.slice(5)};
+          item:link.closest('.story-card').id.slice(5),comments:link.classList.contains('comment-count')};
         history.replaceState(from,'');
         pendingState = {from};
       } else if (route.view==='read') {
@@ -715,6 +763,7 @@ document.addEventListener('keydown',event=>{
   if (event.key==='ArrowLeft') $('.before a.previous')?.click();
 });
 window.addEventListener('hashchange',()=>{if (archive) render();});
+document.addEventListener('visibilitychange',()=>{if (archive && !document.hidden) refreshCounts();});
 window.addEventListener('scroll',()=>trackPosition(),{passive:true});
 window.addEventListener('pagehide',()=>trackPosition(true));
 window.addEventListener('scrollend',()=>trackPosition(true));

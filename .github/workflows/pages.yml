@@ -3,15 +3,21 @@ name: Build and deploy reader
 on:
   push:
     branches: [master]
+  discussion_comment:
+    types: [created, deleted]
+  discussion:
+    types: [deleted, transferred, category_changed, edited]
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
+  discussions: read
 
 concurrency:
   group: pages-${{ github.ref }}
-  cancel-in-progress: true
+  # Let a running deployment finish. GitHub keeps only the newest pending run.
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -25,6 +31,11 @@ jobs:
       - name: Check VK exporter and importer offline
         run: python -m unittest discover -s test -p 'test_vk*.py'
       - run: npm run build
+      - name: Count comments and replies for each story
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/comment-counts.mjs
       - name: Upload Pages artifact
         if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v4

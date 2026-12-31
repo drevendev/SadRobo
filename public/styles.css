@@ -259,6 +259,24 @@ main { flex: 1; min-width: 0; outline: none }
 }
 .metadata span:first-child { color: var(--emphasis); font-weight: 500 }
 .metadata time { white-space: nowrap }
+.count-slot:empty, .thread-total:empty { display: none }
+.encounter-copy .count-slot { margin-left: .85rem }
+.comment-count {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: .28rem;
+  padding: .3rem .25rem;
+  margin: -.3rem -.25rem;
+  vertical-align: middle;
+  color: var(--emphasis);
+  font: 500 .875rem/1.3 var(--sans);
+  letter-spacing: normal;
+  font-variant-numeric: tabular-nums;
+}
+.comment-count svg { width: 17px; height: 17px }
+.comment-count:hover svg { fill: var(--wash) }
 .story-card h3, .result h2 { margin-top: .5rem; font-size: clamp(1.3rem, 1.95vw, 1.65rem); letter-spacing: -.028em }
 .encounter {
   margin-block: clamp(2.5rem,5vw,4.5rem) 0;
@@ -456,6 +474,7 @@ dialog::backdrop { background: #10191edb }
 .comments summary span { color: var(--ink); font: 600 clamp(1.13rem, 4vw, 1.4rem)/1.3 var(--serif); letter-spacing: -.025em }
 .comments summary:hover span { color: var(--emphasis) }
 .comments summary small { margin-left: auto; color: var(--muted) }
+.thread-total { font-weight: 500; font-variant-numeric: tabular-nums }
 .comments[open] summary svg:last-child { transform: rotate(180deg) }
 .comments-content { max-width: 48rem; margin-inline: auto; padding-bottom: 1.25rem; color: var(--muted); font-size: .95rem }
 .comments-content p { margin-bottom: 1rem }
@@ -668,6 +687,8 @@ dialog::backdrop { background: #10191edb }
   .about-prose { font-size: 1rem }
 }
 @media (max-width: 25rem) {
+  .comments summary small { display: none }
+  .comments summary svg:last-child { margin-left: auto }
   .masthead .tools .icon-button { width: 36px }
   .brand { font-size: 1.25rem }
   .cover .button, .cover button.button { font-size: .835rem; padding-inline: .7rem }

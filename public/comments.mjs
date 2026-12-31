@@ -32,7 +32,7 @@ export function widgetURL(story, lang, theme, returnURL) {
     category:'Announcements', categoryId:'DIC_kwDOVV2qwc4DO1Gq',
     term:story.id, strict:'1', description:story.title.ru,
     origin:returnURL, backLink:'https://drevendev.github.io/SadRobo/#/read/' + story.slug,
-    theme:widgetTheme(theme), inputPosition:'top', reactionsEnabled:'0', emitMetadata:'0'
+    theme:widgetTheme(theme), inputPosition:'top', reactionsEnabled:'1', emitMetadata:'1'
   });
   if (session) url.searchParams.set('session', session);
   return url;
@@ -44,11 +44,23 @@ export function syncCommentTheme() {
   frame?.contentWindow?.postMessage({giscus:{setConfig:{theme}}}, service);
 }
 
-export function bindComments(panel, story, lang, hash, open) {
+export function commentsHash(hash) {
+  return hash + (hash.includes('?') ? '&' : '?') + 'comments=1';
+}
+
+export function threadCount(discussion) {
+  if (discussion?.repository?.nameWithOwner !== 'drevendev/SadRobo') return;
+  const {totalCommentCount, totalReplyCount} = discussion;
+  if (![totalCommentCount, totalReplyCount].every(n => Number.isSafeInteger(n) && n >= 0)) return;
+  // Giscus only includes replies for the current page. Leave longer threads
+  // to the complete, paginated count published by GitHub Actions.
+  if (totalCommentCount <= 100) return totalCommentCount + totalReplyCount;
+}
+
+export function bindComments(panel, story, lang, hash, open, onCount) {
   const loading = panel.querySelector('[role=status]');
   const failure = panel.querySelector('.comments-error');
-  const returnURL = new URL(hash, location.origin + location.pathname);
-  returnURL.hash += (hash.includes('?') ? '&' : '?') + 'comments=1';
+  const returnURL = new URL(commentsHash(hash), location.origin + location.pathname);
   let frame, timer;
   function showError() {
     clearTimeout(timer);
@@ -82,6 +94,8 @@ export function bindComments(panel, story, lang, hash, open) {
       return;
     }
     if (data.error && !/Discussion not found/i.test(data.error)) return showError();
+    const count = data.error ? 0 : threadCount(data.discussion);
+    if (count !== undefined) onCount(count);
     if (Number.isFinite(data.resizeHeight) && data.resizeHeight > 0) {
       clearTimeout(timer);
       if (!loading.hidden) syncCommentTheme();
