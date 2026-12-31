@@ -2,9 +2,30 @@ import { readFile, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { applyAttribution } from './attribution.mjs';
+import { createStoryLookup } from '../public/links.mjs';
 
 export const root = fileURLToPath(new URL('../', import.meta.url));
 const readJSON = async (file) => JSON.parse(await readFile(path.join(root, file), 'utf8'));
+
+// Keep source identifiers for matching translations and mirrors. The published
+// number and slug are assigned once, independently of import order or title edits.
+export function numberStories(sources, addresses) {
+  const bySource = new Map(sources.map(story => [story.id, story]));
+  if (bySource.size !== sources.length) throw new Error('Duplicate source ID');
+  const stories = addresses.map(({id, legacyId, slug}, index) => {
+    const order = index + 1;
+    if (id !== 'SR-' + order) throw new Error('Expected SR-' + order + ', found ' + id);
+    if (typeof slug !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || /^sr-\d+$/.test(slug)) {
+      throw new Error('Invalid reader slug for ' + id + ': ' + slug);
+    }
+    const source = bySource.get(legacyId);
+    if (!source) throw new Error('Unknown or repeated source ID: ' + legacyId);
+    bySource.delete(legacyId);
+    return {...source, id, order, legacyId, slug};
+  });
+  if (bySource.size) throw new Error('Missing entries in content/reader-ids.json: ' + [...bySource.keys()].join(', '));
+  return stories;
+}
 
 export async function loadArchive({ requireTranslations = true } = {}) {
   const stories = await readJSON('content/stories.json');
@@ -26,8 +47,7 @@ export async function loadArchive({ requireTranslations = true } = {}) {
     translations.set(match[1], { id: match[1], title: match[2], text: match[3].trim(), status: 'ai-draft' });
   }
   const missing = [];
-  for (const [index, story] of stories.entries()) {
-    story.order = index + 1;
+  for (const story of stories) {
     // Void is intentionally wordless, as confirmed by the coauthor.
     if (story.id === 'proza-2017-07-18-1919') story.text.ru = '';
     const english = translations.get(story.id);
@@ -39,7 +59,6 @@ export async function loadArchive({ requireTranslations = true } = {}) {
     const partner = story.title.ru.replace(/^Робот, которому грустно,? и /, '');
     story.tags = taxonomy.tags.filter(tag => new RegExp(tag.pattern, 'i').test(partner)).map(tag => tag.id);
     if (!story.tags.length) story.tags = ['inner-world'];
-    story.arcs = taxonomy.arcs.filter(arc => arc.ids?.includes(story.id) || (arc.from && story.date >= arc.from && story.date <= arc.to)).map(arc => arc.id);
     for (const oldEnglish of tumblr.filter(post => post.matchedStoryId === story.id)) {
       story.sources.push({ platform: 'tumblr', url: oldEnglish.url, date: oldEnglish.date });
       for (const image of oldEnglish.images) if (!story.images.some(i => i.sha256 === image.sha256 || visualCopies[i.sha256]?.includes(image.sha256))) story.images.push(image);
@@ -48,7 +67,7 @@ export async function loadArchive({ requireTranslations = true } = {}) {
   if (requireTranslations && missing.length) throw new Error(`Missing English translations (${missing.length}): ${missing.join(', ')}`);
   // The original English edition remains available alongside the recovered VK original.
   const flame = tumblr.find(post => post.title.includes('Olympic Flame'));
-  if (!stories.some(story => story.id === 'tumblr-' + flame.id)) stories.push({ id: 'tumblr-' + flame.id, order: stories.length + 1, date: new Date(flame.date).toISOString().slice(0,10), kind: 'extra',
+  if (!stories.some(story => story.id === 'tumblr-' + flame.id)) stories.push({ id: 'tumblr-' + flame.id, date: new Date(flame.date).toISOString().slice(0,10), kind: 'extra',
     title: { ru: 'Робот, которому грустно, и Олимпийский огонь', en: flame.title }, text: { en: flame.text }, images: flame.images,
     tags: ['culture'], arcs: [], translation: { status: 'source-english' },
     contentNote: { ru: 'Сохранилась английская публикация. Русский оригинал пока не восстановлен.', en: 'Preserved from the original English edition. The Russian original has not yet been recovered.' },
@@ -65,8 +84,13 @@ export async function loadArchive({ requireTranslations = true } = {}) {
     for (const source of story.sources) source.role = source.platform === 'vk' ? 'primary' : 'mirror';
   }
   const report = await readJSON('content/import-report.json');
-  const attribution = applyAttribution(stories, await readJSON('content/attribution.json'));
-  return { stories, tags: taxonomy.tags.map(({ pattern, ...tag }) => tag), arcs: taxonomy.arcs,
+  const numbered = numberStories(stories, await readJSON('content/reader-ids.json'));
+  createStoryLookup(numbered); // Validate that all published addresses are unambiguous.
+  for (const story of numbered) {
+    story.arcs = taxonomy.arcs.filter(arc => arc.ids?.includes(story.id) || (arc.from && story.date >= arc.from && story.date <= arc.to)).map(arc => arc.id);
+  }
+  const attribution = applyAttribution(numbered, await readJSON('content/attribution.json'));
+  return { stories: numbered, tags: taxonomy.tags.map(({ pattern, ...tag }) => tag), arcs: taxonomy.arcs,
     meta: { ...report, uniqueWorks: stories.length, englishDrafts: translations.size,
       illustrations: new Set(stories.flatMap(s => s.images.map(i => i.sha256))).size,
       updated: report.vk.exportUpdatedAt?.slice(0, 10), author: 'Dreven и FreeSlave / Робот, которому грустно',

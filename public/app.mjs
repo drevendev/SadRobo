@@ -1,13 +1,12 @@
 import { filterStories, excerpt, displayTitle } from './search.mjs';
 import { selectIllustration } from './featured.mjs';
+import { createStoryLookup, readerHash } from './links.mjs';
 
 const $ = (selector) => document.querySelector(selector);
 const escape = (value) => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const readStore = (key, fallback) => { try { return JSON.parse(localStorage.getItem('sadrobo-' + key)) ?? fallback; } catch { return fallback; } };
 const writeStore = (key, value) => { try { localStorage.setItem('sadrobo-' + key, JSON.stringify(value)); } catch {} };
-const storedBookmarks = readStore('saved', []);
-const saved = new Set(Array.isArray(storedBookmarks) ? storedBookmarks : []);
-let lastRead = readStore('progress', null);
+let saved, lastRead, getStory;
 let fontSize = Math.min(26, Math.max(16, Number(readStore('font', 20)) || 20));
 let archive, route, featured, lang = 'ru', visibleLimit = 24, lastScroll = 0;
 
@@ -18,7 +17,7 @@ const phrases = {
     short:'Короткие разговоры о мире, людях и том, что остаётся внутри.',
     start:'Читать с начала', continue:'Продолжить чтение', random:'Случайный диалог',
     latest:'Новые диалоги', latestAll:'Все диалоги', paths:'Все подборки', chance:'Случайная встреча',
-    read:'Читать', shuffle:'Другой рисунок', search:'Поиск', placeholder:'Поиск по названию и тексту на двух языках',
+    read:'Читать', shuffle:'Другой рисунок', search:'Поиск', placeholder:'Номер SR, название или текст на двух языках',
     sort:'Сортировка', all:'Все темы', oldest:'Сначала старые', newest:'Сначала новые', az:'По названию',
     year:'Все годы', kinds:'Все записи', collections:'Все подборки', dialogue:'Диалоги', canon:'Канон', extra:'Дополнения',
     illustrated:'С иллюстрациями', reset:'Сбросить фильтры', more:'Показать ещё', results:'Найдено',
@@ -32,7 +31,7 @@ const phrases = {
     date:'Дата публикации по московскому времени', mirrorDate:'Дата публикации в зеркале',
     onlyEnglish:'Русский текст пока не восстановлен. Ниже — сохранившаяся английская версия.',
     onlyRussian:'Английский перевод ещё готовится. Ниже — русский оригинал.',
-    foot:'А роботу всё ещё грустно.', number:'Диалог', image:'Иллюстрация к диалогу', imageFull:'Увеличить рисунок',
+    foot:'А роботу всё ещё грустно.', number:'Диалог', supplement:'Дополнение', image:'Иллюстрация к диалогу', imageFull:'Увеличить рисунок',
     original:'Открыть оригинал', readTime:'мин чтения', homeLink:'На главную', display:'Размер текста',
     smaller:'Уменьшить текст', larger:'Увеличить текст', updated:'Архив обновлён', retry:'Попробовать снова',
     loadError:'Не удалось открыть архив', nav:'Основная навигация', before:'Переходы перед текстом', after:'Переходы после текста'
@@ -43,7 +42,7 @@ const phrases = {
     short:'Short conversations about the world, people, and what stays inside.',
     start:'Start reading', continue:'Continue reading', random:'Random dialogue',
     latest:'New dialogues', latestAll:'All dialogues', paths:'All collections', chance:'A chance encounter',
-    read:'Read', shuffle:'Another drawing', search:'Search', placeholder:'Search titles and text in both languages',
+    read:'Read', shuffle:'Another drawing', search:'Search', placeholder:'SR number, title or text in either language',
     sort:'Sort by', all:'All themes', oldest:'Oldest first', newest:'Newest first', az:'By title',
     year:'All years', kinds:'All works', collections:'All collections', dialogue:'Dialogues', canon:'Canon', extra:'Extras',
     illustrated:'Illustrated', reset:'Clear filters', more:'Show more', results:'Found',
@@ -57,7 +56,7 @@ const phrases = {
     date:'Published in VK, Moscow time', mirrorDate:'Published on the mirror',
     onlyEnglish:'The Russian original has not yet been recovered. The surviving English version follows.',
     onlyRussian:'The English translation is still being prepared. The Russian original follows.',
-    foot:'And the robot is still sad.', number:'Dialogue', image:'Illustration for', imageFull:'Enlarge illustration',
+    foot:'And the robot is still sad.', number:'Dialogue', supplement:'Extra', image:'Illustration for', imageFull:'Enlarge illustration',
     original:'Open original', readTime:'min read', homeLink:'Go home', display:'Text size',
     smaller:'Decrease text size', larger:'Increase text size', updated:'Archive updated', retry:'Try again',
     loadError:'Could not open the archive', nav:'Main navigation', before:'Navigation before the text', after:'Navigation after the text'
@@ -68,13 +67,12 @@ const t = key => phrases[lang][key];
 const label = item => item[lang] ?? item.en ?? item.ru ?? '';
 const titleOf = story => label(story.title);
 const shortTitle = story => displayTitle(story, lang);
-const number = story => String(story.order).padStart(3, '0');
+const workKind = story => t({dialogue:'number', extra:'supplement', canon:'canon'}[story.kind]);
 const dateOf = date => new Intl.DateTimeFormat(lang === 'ru' ? 'ru-RU' : 'en-GB',
   {day:'numeric', month:'long', year:'numeric', timeZone:'UTC'}).format(new Date(date)).replace(/ г\.$/,'');
 const time = story => `<time datetime="${story.date}" title="${t(story.dateSource==='vk'?'date':'mirrorDate')}">${dateOf(story.date)}</time>`;
 const authorLinks = () => archive.meta.authors.map(author =>
   `<a href="${escape(author.url)}">${escape(author.name)}</a>`).join(lang === 'ru' ? ' и ' : ' and ');
-const getStory = id => archive.stories.find(s => s.id === id);
 const icons = {
   bookmark:'<path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z"/>',
   arrow:'<path d="M4 12h16m-6-6 6 6-6 6"/>', back:'<path d="M20 12H4m6-6-6 6 6 6"/>',
@@ -106,11 +104,25 @@ function parseRoute() {
   const [pathname, query = ''] = location.hash.slice(1).split('?');
   const parts = (pathname || '/').split('/').filter(Boolean);
   route = {view:parts[0] || 'home', id:parts[1], params:new URLSearchParams(query)};
-  lang = (route.params.get('lang') || readStore('language','ru')) === 'en' ? 'en' : 'ru';
+  if (route.view === 'read') route.id = getStory?.(route.id)?.id || route.id;
+  const defaultLang = route.view === 'read' ? 'ru' : readStore('language','ru');
+  lang = (route.params.get('lang') || defaultLang) === 'en' ? 'en' : 'ru';
   writeStore('language', lang);
   document.documentElement.lang = lang;
 }
-const linkToStory = (story, arc = '') => href('read/' + story.id, {arc});
+const linkToStory = (story, arc = '') => readerHash(story, lang, arc);
+function restoreReadingState() {
+  const stored = readStore('saved', []);
+  const ids = Array.isArray(stored) ? stored : [];
+  saved = new Set(ids.map(key => getStory(key)?.id).filter(Boolean));
+  if (saved.size !== ids.length || ids.some(id => !saved.has(id))) writeStore('saved', [...saved]);
+  lastRead = readStore('progress', null);
+  const story = getStory(lastRead?.id);
+  if (story && lastRead.id !== story.id) {
+    lastRead.id = story.id;
+    writeStore('progress', lastRead);
+  }
+}
 function bookmarkButton(story) {
   const on = saved.has(story.id);
   const title = t(on ? 'bookmarked' : 'bookmark');
@@ -149,7 +161,7 @@ function card(story, {arc, recent = false} = {}) {
   return `<article class="story-card ${recent?'new-story':'result'}" id="item-${story.id}">
     ${image?`<img class="card-art${image.width>image.height?' landscape':''}" src="./${escape(image.path)}" alt="" loading="lazy" width="${image.width}" height="${image.height}">`:''}
     <div class="card-copy">
-      <div class="metadata"><span>№ ${number(story)}</span>${time(story)}${story.kind!=='dialogue'?`<span>${t(story.kind)}</span>`:''}</div>
+      <div class="metadata"><span>${story.id}</span>${time(story)}${story.kind!=='dialogue'?`<span>${workKind(story)}</span>`:''}</div>
       <${title}><a href="${linkToStory(story,arc)}">${escape(shortTitle(story))}</a></${title}>
       ${recent ? '' : `${text?`<p>${escape(text)}</p>`:''}<div class="tags">${tagLinks(story)}</div>`}
     </div>${bookmarkButton(story)}
@@ -168,7 +180,7 @@ function encounter() {
   const url = linkToStory(story);
   return `<a href="${url}" class="featured-image-link" data-feature-id="${story.id}" aria-label="${t('read')} — ${escape(titleOf(story))}">
     <img src="./${escape(image.path)}" width="${image.width}" height="${image.height}" alt="" loading="lazy"></a>
-    <div class="encounter-copy"><div class="eyebrow">${t('chance')}</div>
+    <div class="encounter-copy"><div class="eyebrow">${t('chance')} · ${story.id}</div>
     <h2><a href="${url}">${escape(shortTitle(story))}</a></h2>
     <p>${escape(excerpt(story,lang))}</p>
     <div class="actions"><a class="text-link" href="${url}">${t('read')}${icon('arrow')}</a>
@@ -177,7 +189,7 @@ function encounter() {
 function home() {
   const dialogues = archive.stories.filter(x=>x.kind==='dialogue');
   const recent = dialogues.slice(-3).reverse();
-  const first = dialogues[0];
+  const first = archive.stories[0];
   const resume = getStory(lastRead?.id);
   return `<section class="cover">
     <div class="cover-copy">
@@ -187,7 +199,7 @@ function home() {
         <a class="button primary" href="${resume?linkToStory(resume,lastRead.arc):linkToStory(first)}">${icon('book')}${t(resume?'continue':'start')}</a>
         <button class="button" data-action="random">${icon('shuffle')}${t('random')}</button>
       </div>
-      ${resume?`<div class="resume"><a href="${linkToStory(resume,lastRead.arc)}"><span>№ ${number(resume)}</span> ${escape(shortTitle(resume))}</a>
+      ${resume?`<div class="resume"><a href="${linkToStory(resume,lastRead.arc)}"><span>${resume.id}</span> ${escape(shortTitle(resume))}</a>
         <a href="${linkToStory(first)}" data-restart>${t('start')}</a></div>`:''}
     </div>
     <img class="cover-art" src="./cover${activeTheme()==='dark'?'-night':''}.webp" width="1536" height="1024" fetchpriority="high" alt="">
@@ -279,8 +291,8 @@ function sequenceControls(list, index, arc, position) {
     const label = t(name);
     const enabled = item && i !== index;
     const adjacent = name === 'next' || name === 'previous';
-    const caption = adjacent ? `<span>${label}${position==='after' && enabled ? `<strong>${escape(shortTitle(item))}</strong>`:''}</span>` : '';
-    const attrs = `class="${name}" title="${label}" aria-label="${label}${enabled?' — '+escape(shortTitle(item)):''}"`;
+    const caption = adjacent ? `<span>${label}${position==='after' && enabled ? ` · ${item.id}<strong>${escape(shortTitle(item))}</strong>`:''}</span>` : '';
+    const attrs = `class="${name}" title="${label}" aria-label="${label}${enabled?' — '+item.id+' '+escape(shortTitle(item)):''}"`;
     const inner = reverse ? caption + icon(graphic) : icon(graphic) + caption;
     return enabled ? `<a ${attrs} href="${linkToStory(item,arc)}">${inner}</a>`
       : `<span ${attrs} aria-disabled="true">${inner}</span>`;
@@ -320,12 +332,15 @@ function sources(story) {
     <a href="${href('about')}">${lang==='ru'?'Об авторстве и лицензиях':'Credits and licensing'}</a>
   </aside>`;
 }
+function readingSequence(story) {
+  const arc = story.arcs.find(id=>id===route.params.get('arc')) || '';
+  return {arc, list:arc ? archive.stories.filter(s => s.arcs.includes(arc)) : archive.stories};
+}
 function reader() {
   const story = getStory(route.id);
   if (!story) return `<section class="empty-state"><h1>${lang==='ru'?'Диалог не найден':'Dialogue not found'}</h1><a class="button" href="${href('catalog')}">${t('back')}</a></section>`;
-  const arc = story.arcs.find(id=>id===route.params.get('arc')) || '';
-  const list = filterStories(archive.stories, arc ? {arc} : {kind:story.kind});
-  const index = list.findIndex(s=>s.id===story.id);
+  const {arc, list} = readingSequence(story);
+  const index = list.indexOf(story);
   const from = history.state?.from;
   const back = from ? href(from.view,{...from.params,lang}) : href('catalog',{arc});
   const bodyLang = story.text[lang] != null ? lang : lang==='ru'?'en':'ru';
@@ -349,7 +364,7 @@ function reader() {
         <div class="reading-copy">
           <header class="reading-header">
             <div class="metadata">
-              <span>${t(story.kind==='dialogue'?'number':story.kind)} № ${number(story)}</span>${time(story)}${body?`<span>${minutes} ${t('readTime')}</span>`:''}
+              <span>${workKind(story)} ${story.id}</span>${time(story)}${body?`<span>${minutes} ${t('readTime')}</span>`:''}
             </div>
             <h1>${readingTitle(story)}</h1>
             ${lang==='en'&&body&&status==='ai-draft'?`<a class="note" href="${href('about')}">${t('draft')}</a>`:''}
@@ -425,7 +440,7 @@ function render() {
     `<section class="empty-state"><h1>404</h1><a href="${href()}">${t('homeLink')}</a></section>`;
   $('#app').innerHTML = shell(content);
   $('.skip-link').textContent = lang==='ru'?'Перейти к содержимому':'Skip to content';
-  document.title = (story ? titleOf(story) : route.view==='home'?t('title'):t(route.view)||'404') + ' — SadRobo';
+  document.title = (story ? story.id + ' · ' + titleOf(story) : route.view==='home'?t('title'):t(route.view)||'404') + ' — SadRobo';
   renderResults();
   if (story && (story.id!==lastRead?.id || history.state?.restart)) {
     lastRead = {id:story.id, scroll:history.state?.restart ? 0 : history.state?.readingTop || 0, progress:0};
@@ -435,7 +450,8 @@ function render() {
     lastRead.arc = story.arcs.includes(route.params.get('arc')) ? route.params.get('arc') : '';
     writeStore('progress',lastRead);
   }
-  const focus = nextFocus || history.state?.item && `#item-${history.state.item} a`;
+  const returnItem = getStory(history.state?.item);
+  const focus = nextFocus || returnItem && `#item-${returnItem.id} a`;
   nextFocus = null;
   const target = focus && ($(focus) || $('.result h2 a') || $('.empty-state h2')) || $('#main');
   const top = story ? lastRead.scroll || 0 : history.state?.top || 0;
@@ -506,8 +522,8 @@ function toggleBookmark(button) {
 }
 function randomStory() {
   const current = route.view==='read' && getStory(route.id);
-  const arc = current && current.arcs.includes(route.params.get('arc')) ? route.params.get('arc') : '';
-  const choices = filterStories(archive.stories,arc?{arc}:{kind:current?.kind||'dialogue'}).filter(s=>s.id!==route.id);
+  const {arc, list} = current ? readingSequence(current) : {arc:'', list:archive.stories};
+  const choices = list.filter(story => current ? story !== current : story.kind === 'dialogue');
   if (!choices.length) return;
   if (current) {
     history.replaceState({...history.state,readingTop:scrollY},'');
@@ -521,7 +537,9 @@ function changeLanguage(code) {
   trackPosition(true);
   nextFocus = `[data-lang="${code}"]`;
   pendingState = {...history.state,limit:visibleLimit,top:scrollY};
-  location.hash = href(route.view==='read'?'read/'+route.id:route.view,{...Object.fromEntries(route.params),lang:code});
+  const story = route.view === 'read' && getStory(route.id);
+  location.hash = story ? readerHash(story, code, route.params.get('arc'))
+    : href(route.view==='read'?'read/'+route.id:route.view,{...Object.fromEntries(route.params),lang:code});
 }
 function changeTheme() {
   const theme = activeTheme()==='dark'?'light':'dark';
@@ -646,10 +664,13 @@ document.addEventListener('click',async event=>{
     }
     case 'close': $('dialog').close(); break;
     case 'retry': load(); break;
-    case 'copy':
-      try {await navigator.clipboard.writeText(location.href);notify(t('copied'));}
-      catch {window.prompt(t('copy'),location.href);}
+    case 'copy': {
+      const url = new URL(linkToStory(getStory(route.id)), location.href);
+      url.search = '';
+      try {await navigator.clipboard.writeText(url.href);notify(t('copied'));}
+      catch {window.prompt(t('copy'),url.href);}
       break;
+    }
   }
 });
 document.addEventListener('keydown',event=>{
@@ -676,7 +697,8 @@ async function load() {
     const response = await fetch(new URL('./archive.json',import.meta.url));
     if (!response.ok) throw new Error('Archive HTTP '+response.status);
     archive = await response.json();
-    for (const id of saved) if (!getStory(id)) saved.delete(id);
+    getStory = createStoryLookup(archive.stories);
+    restoreReadingState();
     render();
   } catch (error) {
     archive = null;

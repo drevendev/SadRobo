@@ -8,13 +8,17 @@ export function displayTitle(story, lang = 'ru') {
 }
 
 export function filterStories(stories, { query = '', tag = '', arc = '', year = '', kind = '', saved = null, sort = 'oldest', lang = 'ru' } = {}) {
-  const words = normalize(query).trim().split(/\s+/).filter(Boolean);
+  const search = normalize(query).trim();
+  const number = search.match(/^sr[- ]?(\d+)$/)?.[1];
+  const words = search.split(/\s+/).filter(Boolean);
   const filtered = stories.filter(story => {
     if (tag && !story.tags.includes(tag)) return false;
     if (arc && !story.arcs.includes(arc)) return false;
     if (year && !story.date.startsWith(year)) return false;
     if (kind === 'illustrated' ? !story.images.length : kind && story.kind !== kind) return false;
     if (saved && !saved.has(story.id)) return false;
+    if (number) return story.id === 'SR-' + number;
+    if (search === story.slug || search === story.legacyId) return true;
     if (!words.length) return true;
     const haystack = normalize([story.title.ru, story.title.en, story.text.ru, story.text.en].join(' '));
     return words.every(word => haystack.includes(word));

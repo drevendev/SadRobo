@@ -19,15 +19,14 @@ await writeFile(path.join(root, 'dist/archive.json'), serialized);
 await writeFile(path.join(root, 'dist', archiveFile), serialized);
 // Content-addressed assets prevent a returning reader's cached edition from
 // mixing an old application/stylesheet with an updated archive on GitHub Pages.
-const search = await readFile(path.join(root, 'public/search.mjs'), 'utf8');
-const searchFile = `search-${fingerprint(search)}.mjs`;
-await writeFile(path.join(root, 'dist', searchFile), search);
-const featured = await readFile(path.join(root, 'public/featured.mjs'), 'utf8');
-const featuredFile = `featured-${fingerprint(featured)}.mjs`;
-await writeFile(path.join(root, 'dist', featuredFile), featured);
-const app = (await readFile(path.join(root, 'public/app.mjs'), 'utf8'))
-  .replace('./search.mjs', './' + searchFile).replace('./featured.mjs', './' + featuredFile)
+let app = (await readFile(path.join(root, 'public/app.mjs'), 'utf8'))
   .replace('./archive.json', './' + archiveFile);
+for (const name of ['search', 'featured', 'links']) {
+  const source = await readFile(path.join(root, 'public', name + '.mjs'), 'utf8');
+  const file = `${name}-${fingerprint(source)}.mjs`;
+  await writeFile(path.join(root, 'dist', file), source);
+  app = app.replace('./' + name + '.mjs', './' + file);
+}
 const appFile = `app-${fingerprint(app)}.mjs`;
 await writeFile(path.join(root, 'dist', appFile), app);
 const css = await readFile(path.join(root, 'public/styles.css'), 'utf8');
